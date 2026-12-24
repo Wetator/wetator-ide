@@ -15,15 +15,13 @@
   <classpathentry kind="var" path="M2_REPO/me/friwi/jogl-all/v2.4.0/jogl-all-v2.4.0.jar" sourcepath="M2_REPO/me/friwi/jogl-all/v2.4.0/jogl-all-v2.4.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/me/friwi/gluegen-rt/v2.4.0/gluegen-rt-v2.4.0.jar" sourcepath="M2_REPO/me/friwi/gluegen-rt/v2.4.0/gluegen-rt-v2.4.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0.jar" sourcepath="M2_REPO/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0-sources.jar"/>
-  <classpathentry kind="var" path="M2_REPO/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar" sourcepath="M2_REPO/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/commons-codec/commons-codec/1.20.0/commons-codec-1.20.0.jar" sourcepath="M2_REPO/commons-codec/commons-codec/1.20.0/commons-codec-1.20.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/commons-io/commons-io/2.22.0/commons-io-2.22.0.jar" sourcepath="M2_REPO/commons-io/commons-io/2.22.0/commons-io-2.22.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0.jar" sourcepath="M2_REPO/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar" sourcepath="M2_REPO/com/google/code/gson/gson/2.11.0/gson-2.11.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0.jar" sourcepath="M2_REPO/com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0.jar" sourcepath="M2_REPO/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1.jar" sourcepath="M2_REPO/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1-sources.jar"/>
-  <classpathentry kind="var" path="M2_REPO/dk/brics/automaton/1.12-4/automaton-1.12-4.jar" sourcepath="M2_REPO/dk/brics/automaton/1.12-4/automaton-1.12-4-sources.jar"/>
-  <classpathentry kind="var" path="M2_REPO/com/github/rjeschke/txtmark/0.13/txtmark-0.13.jar" sourcepath="M2_REPO/com/github/rjeschke/txtmark/0.13/txtmark-0.13-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/htmlunit/htmlunit/5.2.0/htmlunit-5.2.0.jar" sourcepath="M2_REPO/org/htmlunit/htmlunit/5.2.0/htmlunit-5.2.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/httpcomponents/httpmime/4.5.14/httpmime-4.5.14.jar" sourcepath="M2_REPO/org/apache/httpcomponents/httpmime/4.5.14/httpmime-4.5.14-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.jar" sourcepath="M2_REPO/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14-sources.jar"/>
@@ -35,6 +33,8 @@
   <classpathentry kind="var" path="M2_REPO/org/htmlunit/htmlunit-csp/5.2.0/htmlunit-csp-5.2.0.jar" sourcepath="M2_REPO/org/htmlunit/htmlunit-csp/5.2.0/htmlunit-csp-5.2.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/htmlunit/htmlunit-websocket-client/5.2.0/htmlunit-websocket-client-5.2.0.jar" sourcepath="M2_REPO/org/htmlunit/htmlunit-websocket-client/5.2.0/htmlunit-websocket-client-5.2.0-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0.jar" sourcepath="M2_REPO/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/dk/brics/automaton/1.12-4/automaton-1.12-4.jar" sourcepath="M2_REPO/dk/brics/automaton/1.12-4/automaton-1.12-4-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/com/github/rjeschke/txtmark/0.13/txtmark-0.13.jar" sourcepath="M2_REPO/com/github/rjeschke/txtmark/0.13/txtmark-0.13-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1.jar" sourcepath="M2_REPO/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/logging/log4j/log4j-jcl/2.26.1/log4j-jcl-2.26.1.jar" sourcepath="M2_REPO/org/apache/logging/log4j/log4j-jcl/2.26.1/log4j-jcl-2.26.1-sources.jar"/>
   <classpathentry kind="var" path="M2_REPO/org/apache/pdfbox/pdfbox/3.0.7/pdfbox-3.0.7.jar" sourcepath="M2_REPO/org/apache/pdfbox/pdfbox/3.0.7/pdfbox-3.0.7-sources.jar"/>
