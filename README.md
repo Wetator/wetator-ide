@@ -12,13 +12,14 @@ A small desktop application to edit and run [Wetator](https://www.wetator.org) t
 
 ## Setup
 
-Required: Java 17 or later, Maven 3.9, Eclipse with m2e, and git as part of the PATH.
+Required: Java 17 or later, Maven 3.9, Eclipse, and git as part of the PATH.
 
 1. The version of Wetator is defined by `wetator.version` in the `pom.xml`. If you change it, update the versions of the
    libraries needed by Wetator also (see the comments there).
 
-2. Eclipse: *File > Import > Existing Maven Projects*, select this directory. Start `Wetator IDE.launch`
-   (*Run As > Wetator IDE*).
+2. Eclipse: run `mvn compile` once to download the libraries, then *File > Import > Existing Projects into Workspace*.
+   The project does not use m2e; the variable `M2_REPO` has to point to your local Maven repository. Start it with
+   *Run As > Java Application* on `WetatorIde` or with `Wetator IDE.launch`.
 
    Without Eclipse: `mvn compile exec:exec`
 
