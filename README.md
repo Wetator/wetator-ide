@@ -1,0 +1,73 @@
+# Wetator IDE
+
+A small desktop application to edit and run [Wetator](https://www.wetator.org) tests in the wett format.
+
+* editor with syntax highlighting, suggestions (commands, modules, variables, values already used in the file) and
+  problem markers
+* run a file, or run it step by step; after every command the page is shown the way HtmlUnit sees it, the used control
+  is highlighted
+* test suites (`*.wetsuite`) to run a bunch of files together
+* git: view of the changes, diff, commit, push and pull
+
+## Setup
+
+Required: Java 17 or later, Maven 3.9, Eclipse with m2e, and git as part of the PATH.
+
+1. The ide needs the current Wetator snapshot. Install it to the local Maven repository; run this inside of the
+   wetator project:
+
+       mvn install -DskipTests -Dexec.skip -Dgpg.skip
+
+2. Eclipse: *File > Import > Existing Maven Projects*, select this directory. Start `Wetator IDE.launch`
+   (*Run As > Wetator IDE*).
+
+   Without Eclipse: `mvn compile exec:exec`
+
+With the first start the Chromium binaries for the preview are downloaded to `<user home>/.wetator-ide/jcef`. Behind a
+proxy add `-Dhttps.proxyHost=... -Dhttps.proxyPort=...` to the VM arguments of the launch configuration. If the download
+is not possible everything else is still working and the pages can be opened with the browser of the system.
+
+`mvn verify` runs the tests and Checkstyle, PMD and SpotBugs with the rules from Wetator.
+
+## Usage
+
+Open a folder with your tests (*File > Open folder...*); try `samples/wetator_testform`.
+
+| Key                 | Action                                        |
+|---------------------|-----------------------------------------------|
+| Ctrl+Space          | suggestions                                   |
+| Ctrl+F11            | run the current file                          |
+| F11                 | run the current file step by step             |
+| Ctrl+Shift+F11      | run the suite                                 |
+| F6 / F8 / F7        | next command / resume / pause                 |
+| Ctrl+F2             | stop                                          |
+
+* All files are saved before a run and before commit or pull.
+* The `wetator.config` is searched in the directory of the test (or suite) and then in the parent directories up to the
+  open folder. If there is none, the ide offers to create one.
+* *Open report* is available if the configuration defines `wetator.xslTemplates`.
+* The git view uses the installed git command, so your credentials and ssh keys are working. New files are not checked
+  by default. If there are conflicts after a pull: fix the files in the editor, check them and commit.
+
+A suite is a text file with one test per line, relative to the suite. `#` starts a comment, `!` disables a test.
+
+## Structure
+
+| Package            | Content                                                                            |
+|--------------------|------------------------------------------------------------------------------------|
+| `ide.language`     | parser with positions, validation, command catalog; no ui code                     |
+| `ide.editor`       | the editor based on RSyntaxTextArea                                                |
+| `ide.runner`       | the engine runs in a separate process, `WetatorRunner` is the main class of it     |
+| `ide.suite`        | the suites                                                                         |
+| `ide.git`          | git support                                                                        |
+| `ide.browser`      | the preview based on JCEF                                                          |
+| `ide.ui`           | the main window                                                                    |
+
+The step mode is implemented by `StepController` and `RunnerProgressListener`; the listener blocks in
+`executeCommandStart()`. The engine is not changed. Two things to know:
+
+* JavaScript timers of the page are still running while the test is waiting.
+* While waiting, the engine holds the lock for its progress listeners. A page that logs something from a timer (e.g. an
+  alert) blocks until the next step.
+
+If the engine gets a step mode of its own, `StepController` is the place to connect it.

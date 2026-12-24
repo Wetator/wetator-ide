@@ -1,0 +1,778 @@
+/*
+ * Copyright (c) 2008-2026 wetator.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+package org.wetator.ide.ui;
+
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.prefs.Preferences;
+
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.Icon;
+import javax.swing.JButton;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JOptionPane;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
+import javax.swing.JToolBar;
+import javax.swing.KeyStroke;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.fife.ui.rsyntaxtextarea.TextEditorPane;
+import org.wetator.ide.browser.BrowserPanel;
+import org.wetator.ide.editor.ScriptEditor;
+import org.wetator.ide.git.GitPanel;
+import org.wetator.ide.language.CommandCatalog;
+import org.wetator.ide.language.ConfigurationLocator;
+import org.wetator.ide.language.WettParser;
+import org.wetator.ide.runner.IRunnerListener;
+import org.wetator.ide.runner.RunModel;
+import org.wetator.ide.runner.RunModel.Entry;
+import org.wetator.ide.runner.RunModel.Status;
+import org.wetator.ide.runner.RunnerCommand;
+import org.wetator.ide.runner.RunnerMessage;
+import org.wetator.ide.runner.RunnerProcess;
+import org.wetator.ide.suite.SuitePanel;
+import org.wetator.ide.suite.TestSuite;
+
+/**
+ * The main window.
+ *
+ * @author rbri
+ */
+public final class MainFrame extends JFrame {
+
+  private static final long serialVersionUID = 1L;
+  private static final Logger LOG = LogManager.getLogger(MainFrame.class);
+
+  private static final String TITLE = "Wetator IDE";
+  private static final String PREFERENCE_FOLDER = "folder";
+  private static final String PREFERENCE_BOUNDS = "bounds";
+  private static final int MAX_CONSOLE_LENGTH = 1_000_000;
+
+  private final transient Preferences preferences = Preferences.userNodeForPackage(MainFrame.class);
+
+  private final JTabbedPane editorTabs = new JTabbedPane();
+  private final JTabbedPane leftTabs = new JTabbedPane();
+  private final JTabbedPane bottomTabs = new JTabbedPane();
+  private final FilesPanel filesPanel;
+  private final SuitePanel suitePanel;
+  private final BrowserPanel browserPanel;
+  private final ResultsPanel resultsPanel;
+  private final GitPanel gitPanel;
+  private final JTextArea console = new JTextArea();
+  private final JLabel statusLabel = new JLabel(" ");
+
+  private final transient Action saveAction;
+  private final transient Action runAction;
+  private final transient Action runStepAction;
+  private final transient Action runSuiteAction;
+  private final transient Action stepAction;
+  private final transient Action resumeAction;
+  private final transient Action pauseAction;
+  private final transient Action stopAction;
+
+  private File folder;
+  private transient RunnerProcess runner;
+  private transient RunModel runModel = new RunModel();
+  private boolean waiting;
+
+  /**
+   * The constructor.
+   */
+  public MainFrame() {
+    super(TITLE);
+    final int tmpMenuMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+
+    filesPanel = new FilesPanel(this::openFile, this::addToSuite);
+    suitePanel = new SuitePanel(this::runSuite, this::openFile);
+    browserPanel = new BrowserPanel();
+    resultsPanel = new ResultsPanel(this::showEntry, this::openReport);
+    gitPanel = new GitPanel(this::saveAll, this::filesChanged, this::appendToConsole);
+
+    final Action tmpNewAction = createAction("New test...", null, "Create a new wett file", KeyEvent.VK_N, tmpMenuMask,
+        this::createFile);
+    final Action tmpOpenAction = createAction("Open file...", null, "Open a file", KeyEvent.VK_O, tmpMenuMask,
+        this::chooseFile);
+    final Action tmpOpenFolderAction = createAction("Open folder...", null, "Open a folder with tests", KeyEvent.VK_O,
+        tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::chooseFolder);
+    saveAction = createAction("Save", null, "Save the current file", KeyEvent.VK_S, tmpMenuMask, () -> {
+      final ScriptEditor tmpEditor = getCurrentEditor();
+      if (tmpEditor != null) {
+        save(tmpEditor);
+      }
+    });
+    final Action tmpSaveAllAction = createAction("Save all", null, "Save all files", KeyEvent.VK_S,
+        tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::saveAll);
+    final Action tmpCloseAction = createAction("Close", null, "Close the current file", KeyEvent.VK_W, tmpMenuMask,
+        () -> closeEditor(getCurrentEditor()));
+
+    // the same keys as used by eclipse
+    runAction = createAction("Run", IdeIcon.RUN, "Run the current file", KeyEvent.VK_F11, InputEvent.CTRL_DOWN_MASK,
+        () -> runCurrentFile(false));
+    runStepAction = createAction("Run step by step", IdeIcon.RUN_STEP,
+        "Run the current file and wait before every command", KeyEvent.VK_F11, 0, () -> runCurrentFile(true));
+    runSuiteAction = createAction("Run suite", IdeIcon.RUN_ALL, "Run all the checked files of the suite",
+        KeyEvent.VK_F11, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::runSuite);
+    stepAction = createAction("Step", IdeIcon.STEP, "Execute the next command", KeyEvent.VK_F6, 0,
+        () -> sendCommand(RunnerCommand.STEP));
+    resumeAction = createAction("Resume", IdeIcon.RESUME, "Continue without waiting", KeyEvent.VK_F8, 0,
+        () -> sendCommand(RunnerCommand.RESUME));
+    pauseAction = createAction("Pause", IdeIcon.PAUSE, "Wait before the next command", KeyEvent.VK_F7, 0,
+        () -> sendCommand(RunnerCommand.PAUSE));
+    stopAction = createAction("Stop", IdeIcon.STOP, "Stop the run", KeyEvent.VK_F2, InputEvent.CTRL_DOWN_MASK, () -> {
+      if (runner != null) {
+        runner.stop();
+      }
+    });
+
+    final Action tmpExitAction = createAction("Exit", null, "Close the application", 0, 0, this::exit);
+    setJMenuBar(createMenuBar(
+        createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, null, saveAction, tmpSaveAllAction,
+            tmpCloseAction, null, tmpExitAction),
+        createMenu("Run", runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction, pauseAction,
+            stopAction)));
+    createContent();
+    updateActions();
+    registerRunKeys(runAction, runStepAction, runSuiteAction, stepAction, resumeAction, pauseAction, stopAction);
+
+    setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+    addWindowListener(new WindowAdapter() {
+      @Override
+      public void windowClosing(final WindowEvent anEvent) {
+        exit();
+      }
+    });
+    restoreBounds();
+  }
+
+  private void createContent() {
+    editorTabs.putClientProperty("JTabbedPane.tabClosable", Boolean.TRUE);
+    editorTabs.putClientProperty("JTabbedPane.tabCloseCallback",
+        (BiConsumer<JTabbedPane, Integer>) (aTabs, anIndex) -> closeEditor(
+            (ScriptEditor) aTabs.getComponentAt(anIndex)));
+    editorTabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
+    editorTabs.addChangeListener(anEvent -> updateActions());
+
+    console.setEditable(false);
+    leftTabs.addTab("Files", filesPanel);
+    leftTabs.addTab("Suite", suitePanel);
+    bottomTabs.addTab("Results", resultsPanel);
+    bottomTabs.addTab("Git changes", gitPanel);
+    bottomTabs.addTab("Console", new JScrollPane(console));
+    bottomTabs.addChangeListener(anEvent -> {
+      if (bottomTabs.getSelectedComponent() == gitPanel) {
+        gitPanel.refresh();
+      }
+    });
+
+    // the embedded browser is a native window; allow to make it small again
+    browserPanel.setMinimumSize(new Dimension(120, 80));
+
+    final JSplitPane tmpEditorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, editorTabs, browserPanel);
+    tmpEditorSplit.setResizeWeight(0.5);
+    tmpEditorSplit.setDividerLocation(620);
+    final JSplitPane tmpRightSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tmpEditorSplit, bottomTabs);
+    tmpRightSplit.setResizeWeight(0.65);
+    tmpRightSplit.setDividerLocation(500);
+    final JSplitPane tmpMainSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftTabs, tmpRightSplit);
+    tmpMainSplit.setDividerLocation(260);
+
+    final JToolBar tmpToolBar = new JToolBar();
+    tmpToolBar.setFloatable(false);
+    addButtons(tmpToolBar, saveAction, null, runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction,
+        pauseAction, stopAction);
+
+    add(tmpToolBar, BorderLayout.PAGE_START);
+    add(tmpMainSplit, BorderLayout.CENTER);
+    add(statusLabel, BorderLayout.PAGE_END);
+  }
+
+  private static Action createAction(final String aName, final Icon anIcon, final String aToolTip, final int aKeyCode,
+      final int aModifiers, final Runnable aRunnable) {
+    final Action tmpAction = new AbstractAction(aName, anIcon) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public void actionPerformed(final ActionEvent anEvent) {
+        aRunnable.run();
+      }
+    };
+    String tmpToolTip = aToolTip;
+    if (aKeyCode != 0) {
+      final KeyStroke tmpKeyStroke = KeyStroke.getKeyStroke(aKeyCode, aModifiers);
+      tmpAction.putValue(Action.ACCELERATOR_KEY, tmpKeyStroke);
+      final String tmpModifiers = InputEvent.getModifiersExText(aModifiers);
+      tmpToolTip += " (" + (tmpModifiers.isEmpty() ? "" : tmpModifiers + "+") + KeyEvent.getKeyText(aKeyCode) + ")";
+    }
+    tmpAction.putValue(Action.SHORT_DESCRIPTION, tmpToolTip);
+    return tmpAction;
+  }
+
+  /**
+   * Some of the swing components (e.g. the split pane) and the editor use the same keys; therefore the accelerators of
+   * the menu are not reliable.
+   */
+  private void registerRunKeys(final Action... anActions) {
+    KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(anEvent -> {
+      if (anEvent.getID() != KeyEvent.KEY_PRESSED || !isActive()) {
+        return false;
+      }
+      final KeyStroke tmpKeyStroke = KeyStroke.getKeyStrokeForEvent(anEvent);
+      for (final Action tmpAction : anActions) {
+        if (tmpKeyStroke.equals(tmpAction.getValue(Action.ACCELERATOR_KEY))) {
+          if (tmpAction.isEnabled()) {
+            tmpAction.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, null));
+          }
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  private static JMenu createMenu(final String aName, final Action... anActions) {
+    final JMenu tmpMenu = new JMenu(aName);
+    for (final Action tmpAction : anActions) {
+      if (tmpAction == null) {
+        tmpMenu.addSeparator();
+      } else {
+        tmpMenu.add(tmpAction);
+      }
+    }
+    return tmpMenu;
+  }
+
+  private static JMenuBar createMenuBar(final JMenu... aMenus) {
+    final JMenuBar tmpMenuBar = new JMenuBar();
+    for (final JMenu tmpMenu : aMenus) {
+      tmpMenuBar.add(tmpMenu);
+    }
+    return tmpMenuBar;
+  }
+
+  private static void addButtons(final JToolBar aToolBar, final Action... anActions) {
+    for (final Action tmpAction : anActions) {
+      if (tmpAction == null) {
+        aToolBar.addSeparator();
+      } else {
+        final JButton tmpButton = aToolBar.add(tmpAction);
+        tmpButton.setFocusable(false);
+        tmpButton.setHideActionText(false);
+        tmpButton.setHorizontalTextPosition(SwingConstants.TRAILING);
+        tmpButton.setVerticalTextPosition(SwingConstants.CENTER);
+      }
+    }
+  }
+
+  /**
+   * Starts the browser component and opens the last folder.
+   *
+   * @param aFolder the folder to open or null to use the last one
+   * @param aBrowserDir the directory for the browser binaries
+   */
+  public void start(final File aFolder, final File aBrowserDir) {
+    browserPanel.start(aBrowserDir);
+
+    File tmpFolder = aFolder;
+    if (tmpFolder == null) {
+      final String tmpLast = preferences.get(PREFERENCE_FOLDER, "");
+      tmpFolder = tmpLast.isEmpty() ? null : new File(tmpLast);
+    }
+    if (tmpFolder != null && tmpFolder.isDirectory()) {
+      openFolder(tmpFolder);
+    }
+  }
+
+  // ---------------------------------------------------------------- files
+
+  private void openFolder(final File aFolder) {
+    folder = aFolder.getAbsoluteFile();
+    preferences.put(PREFERENCE_FOLDER, folder.getPath());
+    setTitle(folder.getName() + " - " + TITLE);
+    filesPanel.setFolder(folder);
+    suitePanel.setFolder(folder);
+    gitPanel.setFolder(folder);
+    updateCatalogs();
+  }
+
+  private void chooseFolder() {
+    final JFileChooser tmpChooser = new JFileChooser(folder);
+    tmpChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+    if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+      openFolder(tmpChooser.getSelectedFile());
+    }
+  }
+
+  private void chooseFile() {
+    final JFileChooser tmpChooser = createFileChooser();
+    if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+      openFile(tmpChooser.getSelectedFile());
+    }
+  }
+
+  private void createFile() {
+    final JFileChooser tmpChooser = createFileChooser();
+    if (tmpChooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+      return;
+    }
+    File tmpFile = tmpChooser.getSelectedFile();
+    if (!tmpFile.getName().toLowerCase(Locale.ROOT).endsWith(WettParser.FILE_EXTENSION)) {
+      tmpFile = new File(tmpFile.getParentFile(), tmpFile.getName() + WettParser.FILE_EXTENSION);
+    }
+    try {
+      // an already existing file is opened
+      if (tmpFile.createNewFile()) {
+        filesPanel.refresh();
+      }
+      openFile(tmpFile);
+    } catch (final IOException e) {
+      showError("Can't create '" + tmpFile + "'.", e);
+    }
+  }
+
+  private JFileChooser createFileChooser() {
+    final ScriptEditor tmpEditor = getCurrentEditor();
+    final JFileChooser tmpChooser = new JFileChooser(tmpEditor == null ? folder : tmpEditor.getFile().getParentFile());
+    tmpChooser.setFileFilter(new FileNameExtensionFilter("Wetator tests (*.wett)", "wett"));
+    return tmpChooser;
+  }
+
+  /**
+   * Opens a file or activates the editor if the file is already open.
+   *
+   * @param aFile the file
+   */
+  public void openFile(final File aFile) {
+    if (aFile.getName().toLowerCase(Locale.ROOT).endsWith(TestSuite.FILE_EXTENSION)) {
+      suitePanel.open(aFile);
+      leftTabs.setSelectedComponent(suitePanel);
+      return;
+    }
+
+    final File tmpFile = aFile.getAbsoluteFile();
+    ScriptEditor tmpEditor = findEditor(tmpFile);
+    if (tmpEditor == null) {
+      if (!tmpFile.isFile()) {
+        JOptionPane.showMessageDialog(this, "The file '" + tmpFile + "' does not exist.", TITLE,
+            JOptionPane.WARNING_MESSAGE);
+        return;
+      }
+      try {
+        tmpEditor = new ScriptEditor(tmpFile);
+      } catch (final IOException e) {
+        showError("Can't read '" + tmpFile + "'.", e);
+        return;
+      }
+      tmpEditor.setCatalog(loadCatalog(tmpFile));
+      final ScriptEditor tmpNewEditor = tmpEditor;
+      tmpEditor.getTextPane().addPropertyChangeListener(TextEditorPane.DIRTY_PROPERTY,
+          anEvent -> updateTitle(tmpNewEditor));
+      editorTabs.addTab(tmpFile.getName(), null, tmpEditor, tmpFile.getPath());
+      for (final Entry tmpEntry : runModel.getWorstEntries(tmpFile)) {
+        showResult(tmpEditor, tmpEntry);
+      }
+    }
+    editorTabs.setSelectedComponent(tmpEditor);
+    tmpEditor.getTextPane().requestFocusInWindow();
+  }
+
+  private CommandCatalog loadCatalog(final File aFile) {
+    final CommandCatalog tmpCatalog = CommandCatalog.load(ConfigurationLocator.find(aFile, folder));
+    for (final String tmpProblem : tmpCatalog.getProblems()) {
+      appendToConsole(tmpProblem);
+    }
+    return tmpCatalog;
+  }
+
+  private void updateCatalogs() {
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      tmpEditor.setCatalog(loadCatalog(tmpEditor.getFile()));
+    }
+  }
+
+  private List<ScriptEditor> getEditors() {
+    final List<ScriptEditor> tmpResult = new ArrayList<>();
+    for (int i = 0; i < editorTabs.getTabCount(); i++) {
+      tmpResult.add((ScriptEditor) editorTabs.getComponentAt(i));
+    }
+    return tmpResult;
+  }
+
+  private ScriptEditor findEditor(final File aFile) {
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      if (tmpEditor.getFile().equals(aFile)) {
+        return tmpEditor;
+      }
+    }
+    return null;
+  }
+
+  private ScriptEditor getCurrentEditor() {
+    return (ScriptEditor) editorTabs.getSelectedComponent();
+  }
+
+  private void updateTitle(final ScriptEditor anEditor) {
+    final int tmpIndex = editorTabs.indexOfComponent(anEditor);
+    if (tmpIndex >= 0) {
+      editorTabs.setTitleAt(tmpIndex, (anEditor.isDirty() ? "*" : "") + anEditor.getFile().getName());
+    }
+  }
+
+  private boolean save(final ScriptEditor anEditor) {
+    try {
+      if (anEditor.getTextPane().isModifiedOutsideEditor() && JOptionPane.showConfirmDialog(this,
+          "'" + anEditor.getFile().getName() + "' was changed by another program.\nOverwrite these changes?", TITLE,
+          JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+        return false;
+      }
+      anEditor.save();
+      if (anEditor.isConfiguration()) {
+        updateCatalogs();
+      }
+      if (bottomTabs.getSelectedComponent() == gitPanel) {
+        gitPanel.refresh();
+      }
+      return true;
+    } catch (final IOException e) {
+      showError("Can't write '" + anEditor.getFile() + "'.", e);
+      return false;
+    }
+  }
+
+  private boolean saveAll() {
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      if (tmpEditor.isDirty() && !save(tmpEditor)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private void filesChanged() {
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      try {
+        tmpEditor.reloadIfChanged();
+      } catch (final IOException e) {
+        showError("Can't read '" + tmpEditor.getFile() + "'.", e);
+      }
+    }
+    filesPanel.refresh();
+    updateCatalogs();
+  }
+
+  private boolean closeEditor(final ScriptEditor anEditor) {
+    if (anEditor == null) {
+      return true;
+    }
+    if (anEditor.isDirty()) {
+      final int tmpAnswer = JOptionPane.showConfirmDialog(this, "Save '" + anEditor.getFile().getName() + "'?", TITLE,
+          JOptionPane.YES_NO_CANCEL_OPTION);
+      if (tmpAnswer != JOptionPane.NO_OPTION && (tmpAnswer != JOptionPane.YES_OPTION || !save(anEditor))) {
+        return false;
+      }
+    }
+    editorTabs.remove(anEditor);
+    return true;
+  }
+
+  private void addToSuite(final List<File> aFiles) {
+    suitePanel.addFiles(aFiles);
+    leftTabs.setSelectedComponent(suitePanel);
+  }
+
+  // ---------------------------------------------------------------- run
+
+  private void runCurrentFile(final boolean aStepModeFlag) {
+    final ScriptEditor tmpEditor = getCurrentEditor();
+    if (tmpEditor != null && tmpEditor.isScript()) {
+      run(Collections.singletonList(tmpEditor.getFile()), tmpEditor.getFile(), aStepModeFlag);
+    }
+  }
+
+  private void runSuite() {
+    final List<File> tmpFiles = suitePanel.getSuite().getEnabledFiles();
+    if (tmpFiles.isEmpty()) {
+      leftTabs.setSelectedComponent(suitePanel);
+      JOptionPane.showMessageDialog(this, "The suite has no checked files.", TITLE, JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+    run(tmpFiles, suitePanel.getFile() == null ? tmpFiles.get(0) : suitePanel.getFile(), false);
+  }
+
+  private void run(final List<File> aFiles, final File aConfigStart, final boolean aStepModeFlag) {
+    if (runner != null || !saveAll()) {
+      return;
+    }
+    final File tmpConfig = getConfiguration(aConfigStart);
+    if (tmpConfig == null) {
+      return;
+    }
+
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      tmpEditor.clearResults();
+    }
+    console.setText("");
+    runModel = new RunModel();
+    waiting = false;
+    resultsPanel.setModel(runModel);
+    browserPanel.showPage(null, "");
+    bottomTabs.setSelectedComponent(resultsPanel);
+    statusLabel.setText(" Running with " + tmpConfig);
+
+    try {
+      runner = new RunnerProcess(tmpConfig, aFiles, aStepModeFlag, new RunnerListener());
+    } catch (final IOException e) {
+      showError("Can't start the test run.", e);
+    }
+    updateActions();
+  }
+
+  private File getConfiguration(final File aStart) {
+    final File tmpConfig = ConfigurationLocator.find(aStart, folder);
+    if (tmpConfig != null) {
+      return tmpConfig;
+    }
+
+    final File tmpDirectory = folder == null ? aStart.getAbsoluteFile().getParentFile() : folder;
+    final String tmpUrl = JOptionPane.showInputDialog(this,
+        "There is no " + ConfigurationLocator.CONFIG_FILE_NAME + " for this test.\nEnter the base url to create one in\n"
+            + tmpDirectory,
+        "http://localhost:8080");
+    if (tmpUrl == null || tmpUrl.isBlank()) {
+      return null;
+    }
+    try {
+      final File tmpNewConfig = ConfigurationLocator.create(tmpDirectory, tmpUrl.trim());
+      filesPanel.refresh();
+      updateCatalogs();
+      // the new one has to be found the next time also
+      return ConfigurationLocator.find(aStart, folder) == null ? null : tmpNewConfig;
+    } catch (final IOException e) {
+      showError("Can't create the configuration.", e);
+      return null;
+    }
+  }
+
+  private void sendCommand(final RunnerCommand aCommand) {
+    if (runner != null) {
+      runner.send(aCommand);
+    }
+  }
+
+  private void handleMessage(final RunnerMessage aMessage) {
+    final Entry tmpEntry = runModel.handle(aMessage);
+    if (tmpEntry != null) {
+      resultsPanel.update(tmpEntry);
+    }
+
+    final RunnerMessage.Type tmpType = aMessage.getType();
+    if (tmpType == RunnerMessage.Type.PAUSED && tmpEntry != null) {
+      waiting = true;
+      openFile(tmpEntry.getFile());
+      final ScriptEditor tmpEditor = findEditor(tmpEntry.getFile());
+      if (tmpEditor != null) {
+        tmpEditor.setCurrentCommand(tmpEntry.getLine());
+      }
+      statusLabel.setText(" Next: " + tmpEntry.getText());
+      updateActions();
+    } else if (tmpType == RunnerMessage.Type.RESUMED) {
+      waiting = false;
+      clearCurrentCommand();
+      statusLabel.setText(" Running...");
+      updateActions();
+    } else if (tmpType == RunnerMessage.Type.PAGE && tmpEntry != null) {
+      showPage(tmpEntry);
+    } else if (tmpEntry != null && !tmpEntry.isGroup() && tmpEntry.getFile() != null && runModel.isWorst(tmpEntry)) {
+      final ScriptEditor tmpEditor = findEditor(tmpEntry.getFile());
+      if (tmpEditor != null && tmpType != RunnerMessage.Type.COMMAND_END) {
+        showResult(tmpEditor, tmpEntry);
+      }
+    }
+  }
+
+  private void handleTermination(final int anExitCode) {
+    runner = null;
+    waiting = false;
+    runModel.terminated();
+    clearCurrentCommand();
+    resultsPanel.finished();
+    if (runModel.getEntries().isEmpty() && anExitCode != 0) {
+      bottomTabs.setSelectedIndex(bottomTabs.getTabCount() - 1);
+    }
+    statusLabel.setText(" Finished.  " + runModel.getSummary());
+    updateActions();
+  }
+
+  private void clearCurrentCommand() {
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      tmpEditor.setCurrentCommand(0);
+    }
+  }
+
+  private static void showResult(final ScriptEditor anEditor, final Entry anEntry) {
+    final Icon tmpIcon = IdeIcon.forStatus(anEntry.getStatus());
+    if (tmpIcon != null && anEntry.getStatus() != Status.RUNNING && anEntry.getStatus() != Status.WAITING) {
+      anEditor.setResult(anEntry.getLine(), tmpIcon,
+          anEntry.getMessage().isEmpty() ? anEntry.getStatus().getLabel() : anEntry.getMessage());
+    }
+  }
+
+  private void showPage(final Entry anEntry) {
+    browserPanel.showPage(anEntry.getPage(), "After line " + anEntry.getLine() + ": " + anEntry.getText());
+  }
+
+  private void showEntry(final Entry anEntry) {
+    if (anEntry.getPage() != null) {
+      showPage(anEntry);
+    }
+    if (anEntry.getFile() != null && anEntry.getFile().isFile() && !waiting) {
+      openFile(anEntry.getFile());
+      final ScriptEditor tmpEditor = findEditor(anEntry.getFile());
+      if (tmpEditor != null && anEntry.getLine() > 0) {
+        tmpEditor.goToLine(anEntry.getLine());
+      }
+    }
+  }
+
+  private void openReport() {
+    final File tmpReport = runModel.getReportFile();
+    if (tmpReport != null) {
+      browserPanel.openExternal(tmpReport);
+    }
+  }
+
+  private void updateActions() {
+    final ScriptEditor tmpEditor = getCurrentEditor();
+    final boolean tmpRunning = runner != null;
+    final boolean tmpScript = tmpEditor != null && tmpEditor.isScript();
+    saveAction.setEnabled(tmpEditor != null);
+    runAction.setEnabled(!tmpRunning && tmpScript);
+    runStepAction.setEnabled(!tmpRunning && tmpScript);
+    runSuiteAction.setEnabled(!tmpRunning);
+    suitePanel.setRunnable(!tmpRunning);
+    stepAction.setEnabled(tmpRunning && waiting);
+    resumeAction.setEnabled(tmpRunning && waiting);
+    pauseAction.setEnabled(tmpRunning && !waiting);
+    stopAction.setEnabled(tmpRunning);
+  }
+
+  // ---------------------------------------------------------------- common
+
+  private void appendToConsole(final String aText) {
+    if (console.getDocument().getLength() > MAX_CONSOLE_LENGTH) {
+      console.setText("");
+    }
+    console.append(aText.endsWith("\n") ? aText : aText + "\n");
+    console.setCaretPosition(console.getDocument().getLength());
+  }
+
+  private void showError(final String aMessage, final Exception anException) {
+    LOG.error(aMessage, anException);
+    JOptionPane.showMessageDialog(this, aMessage + "\n" + anException.getMessage(), TITLE, JOptionPane.ERROR_MESSAGE);
+  }
+
+  private void restoreBounds() {
+    setBounds(60, 40, 1360, 860);
+    final String[] tmpValues = preferences.get(PREFERENCE_BOUNDS, "").split(",");
+    if (tmpValues.length == 4) {
+      try {
+        final int[] tmpBounds = Arrays.stream(tmpValues).mapToInt(Integer::parseInt).toArray();
+        final Rectangle tmpRectangle = new Rectangle(tmpBounds[0], tmpBounds[1], tmpBounds[2], tmpBounds[3]);
+        // the monitor might be gone
+        if (new Rectangle(Toolkit.getDefaultToolkit().getScreenSize()).intersects(tmpRectangle)) {
+          setBounds(tmpRectangle);
+        }
+      } catch (final NumberFormatException e) {
+        LOG.debug("Invalid bounds.", e);
+      }
+    }
+  }
+
+  private void exit() {
+    if (runner != null) {
+      if (JOptionPane.showConfirmDialog(this, "A test is still running. Stop it and exit?", TITLE,
+          JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+        return;
+      }
+      if (runner != null) {
+        runner.kill();
+      }
+    }
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      if (!closeEditor(tmpEditor)) {
+        return;
+      }
+    }
+    if (!suitePanel.confirmUnsaved()) {
+      return;
+    }
+    if (getExtendedState() == NORMAL) {
+      preferences.put(PREFERENCE_BOUNDS, getX() + "," + getY() + "," + getWidth() + "," + getHeight());
+    }
+    browserPanel.dispose();
+    dispose();
+    System.exit(0);
+  }
+
+  /**
+   * Transfers everything to the event dispatch thread.
+   */
+  private final class RunnerListener implements IRunnerListener {
+
+    @Override
+    public void messageReceived(final RunnerMessage aMessage) {
+      SwingUtilities.invokeLater(() -> handleMessage(aMessage));
+    }
+
+    @Override
+    public void outputReceived(final String aLine) {
+      SwingUtilities.invokeLater(() -> appendToConsole(aLine));
+    }
+
+    @Override
+    public void terminated(final int anExitCode) {
+      SwingUtilities.invokeLater(() -> handleTermination(anExitCode));
+    }
+  }
+}

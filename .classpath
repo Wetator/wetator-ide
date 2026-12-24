@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<classpath>
+  <classpathentry kind="src" path="src/test/java" output="target/test-classes" including="**/*.java"/>
+  <classpathentry kind="src" path="src/main/java" including="**/*.java"/>
+  <classpathentry kind="src" path="src/main/resources" excluding="**/*.java"/>
+  <classpathentry kind="output" path="target/classes"/>
+  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
+  <classpathentry kind="var" path="M2_REPO/org/wetator/wetator/5.2.0/wetator-5.2.0.jar" sourcepath="M2_REPO/org/wetator/wetator/5.2.0/wetator-5.2.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/com/fifesoft/rsyntaxtextarea/4.1.0/rsyntaxtextarea-4.1.0.jar" sourcepath="M2_REPO/com/fifesoft/rsyntaxtextarea/4.1.0/rsyntaxtextarea-4.1.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/com/fifesoft/autocomplete/4.0.0/autocomplete-4.0.0.jar" sourcepath="M2_REPO/com/fifesoft/autocomplete/4.0.0/autocomplete-4.0.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/com/formdev/flatlaf/3.8/flatlaf-3.8.jar" sourcepath="M2_REPO/com/formdev/flatlaf/3.8/flatlaf-3.8-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/me/friwi/jcefmaven/152.0.6/jcefmaven-152.0.6.jar" sourcepath="M2_REPO/me/friwi/jcefmaven/152.0.6/jcefmaven-152.0.6-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/me/friwi/jcef-api/jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83/jcef-api-jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83.jar" sourcepath="M2_REPO/me/friwi/jcef-api/jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83/jcef-api-jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/me/friwi/jogl-all/v2.4.0/jogl-all-v2.4.0.jar" sourcepath="M2_REPO/me/friwi/jogl-all/v2.4.0/jogl-all-v2.4.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/me/friwi/gluegen-rt/v2.4.0/gluegen-rt-v2.4.0.jar" sourcepath="M2_REPO/me/friwi/gluegen-rt/v2.4.0/gluegen-rt-v2.4.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0.jar" sourcepath="M2_REPO/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar" sourcepath="M2_REPO/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar" sourcepath="M2_REPO/commons-io/commons-io/2.20.0/commons-io-2.20.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0.jar" sourcepath="M2_REPO/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar" sourcepath="M2_REPO/com/google/code/gson/gson/2.11.0/gson-2.11.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0.jar" sourcepath="M2_REPO/com/google/errorprone/error_prone_annotations/2.27.0/error_prone_annotations-2.27.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0.jar" sourcepath="M2_REPO/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1.jar" sourcepath="M2_REPO/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/junit/junit/4.13.2/junit-4.13.2.jar" sourcepath="M2_REPO/junit/junit/4.13.2/junit-4.13.2-sources.jar"/>
+  <classpathentry kind="var" path="M2_REPO/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar" sourcepath="M2_REPO/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3-sources.jar"/>
+</classpath>

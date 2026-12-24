@@ -1,0 +1,246 @@
+/*
+ * Copyright (c) 2008-2026 wetator.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+package org.wetator.ide.editor;
+
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+
+import javax.swing.Icon;
+import javax.swing.JPanel;
+import javax.swing.text.BadLocationException;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.fife.ui.autocomplete.AutoCompletion;
+import org.fife.ui.autocomplete.DescWindowVisibility;
+import org.fife.ui.rsyntaxtextarea.ErrorStrip;
+import org.fife.ui.rsyntaxtextarea.FileLocation;
+import org.fife.ui.rsyntaxtextarea.RSyntaxDocument;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
+import org.fife.ui.rsyntaxtextarea.TextEditorPane;
+import org.fife.ui.rtextarea.RTextScrollPane;
+import org.wetator.ide.language.CommandCatalog;
+import org.wetator.ide.language.WettParser;
+
+/**
+ * The editor for a single file. The language support is available for wett files only, configuration files are shown as
+ * properties.
+ *
+ * @author rbri
+ */
+public final class ScriptEditor extends JPanel {
+
+  private static final long serialVersionUID = 1L;
+  private static final Logger LOG = LogManager.getLogger(ScriptEditor.class);
+  private static final Color CURRENT_COMMAND_COLOR = new Color(255, 226, 143);
+
+  private final TextEditorPane textPane;
+  private final RTextScrollPane scrollPane;
+  private File file;
+  private transient AutoCompletion autoCompletion;
+  private transient Object currentCommandHighlight;
+
+  /**
+   * The constructor.
+   *
+   * @param aFile the file to edit
+   * @throws IOException if the file can't be read
+   */
+  public ScriptEditor(final File aFile) throws IOException {
+    super(new BorderLayout());
+    file = aFile;
+
+    textPane = new TextEditorPane();
+    textPane.load(FileLocation.create(aFile), StandardCharsets.UTF_8);
+    textPane.setTabSize(2);
+    textPane.setTabsEmulated(true);
+    textPane.setAntiAliasingEnabled(true);
+    textPane.setCodeFoldingEnabled(false);
+    textPane.setParserDelay(400);
+    if (!isScript()) {
+      textPane.setSyntaxEditingStyle(isConfiguration() ? SyntaxConstants.SYNTAX_STYLE_PROPERTIES_FILE
+          : SyntaxConstants.SYNTAX_STYLE_NONE);
+    }
+
+    scrollPane = new RTextScrollPane(textPane);
+    scrollPane.setIconRowHeaderEnabled(true);
+    add(scrollPane, BorderLayout.CENTER);
+    add(new ErrorStrip(textPane), BorderLayout.LINE_END);
+  }
+
+  /**
+   * Connects the editor with the available commands.
+   *
+   * @param aCatalog the available commands
+   */
+  public void setCatalog(final CommandCatalog aCatalog) {
+    if (!isScript()) {
+      return;
+    }
+    final File tmpDirectory = file.getAbsoluteFile().getParentFile();
+
+    ((RSyntaxDocument) textPane.getDocument()).setSyntaxStyle(new WettTokenMaker(aCatalog));
+    textPane.setMarkOccurrences(true);
+    textPane.clearParsers();
+    textPane.addParser(new WettProblemParser(aCatalog, tmpDirectory));
+
+    if (autoCompletion != null) {
+      autoCompletion.uninstall();
+    }
+    autoCompletion = new AutoCompletion(new WettCompletionProvider(aCatalog, tmpDirectory));
+    autoCompletion.setAutoCompleteSingleChoices(false);
+    autoCompletion.setAutoActivationEnabled(true);
+    autoCompletion.setAutoActivationDelay(250);
+    autoCompletion.setDescWindowVisibility(DescWindowVisibility.ALWAYS);
+    autoCompletion.setChoicesWindowSize(360, 220);
+    autoCompletion.setDescriptionWindowSize(360, 140);
+    autoCompletion.install(textPane);
+    textPane.repaint();
+  }
+
+  /**
+   * @return the file
+   */
+  public File getFile() {
+    return file;
+  }
+
+  /**
+   * @return true if this is a wett file
+   */
+  public boolean isScript() {
+    return file.getName().toLowerCase(Locale.ROOT).endsWith(WettParser.FILE_EXTENSION);
+  }
+
+  /**
+   * @return true if this is a configuration file
+   */
+  public boolean isConfiguration() {
+    return file.getName().toLowerCase(Locale.ROOT).endsWith(".config");
+  }
+
+  /**
+   * @return the text component
+   */
+  public TextEditorPane getTextPane() {
+    return textPane;
+  }
+
+  /**
+   * @return true if there are unsaved changes
+   */
+  public boolean isDirty() {
+    return textPane.isDirty();
+  }
+
+  /**
+   * @throws IOException if the file can't be written
+   */
+  public void save() throws IOException {
+    textPane.save();
+  }
+
+  /**
+   * Saves the content to a different file and continues with this one.
+   *
+   * @param aFile the new file
+   * @throws IOException if the file can't be written
+   */
+  public void saveAs(final File aFile) throws IOException {
+    textPane.saveAs(FileLocation.create(aFile));
+    file = aFile;
+  }
+
+  /**
+   * Reads the file again if it was changed on disk. The caret stays at the same line. Unsaved changes are never
+   * overwritten.
+   *
+   * @throws IOException if the file can't be read
+   */
+  public void reloadIfChanged() throws IOException {
+    if (!isDirty() && file.isFile() && textPane.isModifiedOutsideEditor()) {
+      final int tmpLine = textPane.getCaretLineNumber() + 1;
+      clearResults();
+      textPane.reload();
+      goToLine(tmpLine);
+    }
+  }
+
+  /**
+   * @param aLine the line (starting with 1)
+   */
+  public void goToLine(final int aLine) {
+    try {
+      final int tmpLine = Math.max(0, Math.min(aLine, textPane.getLineCount()) - 1);
+      textPane.setCaretPosition(textPane.getLineStartOffset(tmpLine));
+    } catch (final BadLocationException e) {
+      LOG.debug("Can't go to line " + aLine, e);
+    }
+  }
+
+  /**
+   * Marks the command that is executed next.
+   *
+   * @param aLine the line (starting with 1); 0 removes the mark
+   */
+  public void setCurrentCommand(final int aLine) {
+    if (currentCommandHighlight != null) {
+      textPane.removeLineHighlight(currentCommandHighlight);
+      currentCommandHighlight = null;
+      textPane.setHighlightCurrentLine(true);
+    }
+    if (aLine > 0 && aLine <= textPane.getLineCount()) {
+      goToLine(aLine);
+      try {
+        currentCommandHighlight = textPane.addLineHighlight(aLine - 1, CURRENT_COMMAND_COLOR);
+        // the line of the caret has the same color otherwise
+        textPane.setHighlightCurrentLine(false);
+      } catch (final BadLocationException e) {
+        LOG.debug("Can't highlight line " + aLine, e);
+      }
+    }
+  }
+
+  /**
+   * Shows the result of a command.
+   *
+   * @param aLine the line (starting with 1)
+   * @param anIcon the icon
+   * @param aToolTip the tool tip
+   */
+  public void setResult(final int aLine, final Icon anIcon, final String aToolTip) {
+    if (aLine > 0 && aLine <= textPane.getLineCount()) {
+      try {
+        scrollPane.getGutter().addLineTrackingIcon(aLine - 1, anIcon, aToolTip);
+      } catch (final BadLocationException e) {
+        LOG.debug("Can't mark line " + aLine, e);
+      }
+    }
+  }
+
+  /**
+   * Removes all the results of the last run.
+   */
+  public void clearResults() {
+    setCurrentCommand(0);
+    scrollPane.getGutter().removeAllTrackingIcons();
+  }
+}
