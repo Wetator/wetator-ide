@@ -22,8 +22,10 @@ import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 
+import org.wetator.ide.theme.EditorTheme;
 import org.wetator.ide.ui.MainFrame;
 
+import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 
 /**
@@ -47,6 +49,7 @@ public final class WetatorIde {
       JPopupMenu.setDefaultLightWeightPopupEnabled(false);
       ToolTipManager.sharedInstance().setLightWeightPopupEnabled(false);
 
+      FlatLaf.registerCustomDefaultsSource(EditorTheme.RESOURCE_PACKAGE);
       FlatLightLaf.setup();
       final MainFrame tmpFrame = new MainFrame();
       tmpFrame.setVisible(true);

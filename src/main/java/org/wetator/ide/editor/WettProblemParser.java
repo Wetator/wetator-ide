@@ -28,6 +28,7 @@ import org.fife.ui.rsyntaxtextarea.parser.DefaultParserNotice;
 import org.fife.ui.rsyntaxtextarea.parser.ParseResult;
 import org.fife.ui.rsyntaxtextarea.parser.ParserNotice;
 import org.wetator.ide.language.WettProblem;
+import org.wetator.ide.theme.EditorTheme;
 
 /**
  * Shows the problems found by a validator inside the editor.
@@ -59,6 +60,7 @@ public final class WettProblemParser extends AbstractParser {
             tmpProblem.getLine() - 1, tmpProblem.getStartOffset(),
             Math.max(1, tmpProblem.getEndOffset() - tmpProblem.getStartOffset()));
         tmpNotice.setLevel(tmpProblem.isError() ? ParserNotice.Level.ERROR : ParserNotice.Level.WARNING);
+        tmpNotice.setColor(EditorTheme.getColor(tmpProblem.isError() ? "editor.errorColor" : "editor.warningColor"));
         tmpResult.addNotice(tmpNotice);
       }
     } catch (final BadLocationException e) {

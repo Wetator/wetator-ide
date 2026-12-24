@@ -48,6 +48,7 @@ import org.wetator.ide.language.ConfigurationLocator;
 import org.wetator.ide.language.WettParser;
 import org.wetator.ide.language.WettProblem;
 import org.wetator.ide.language.WettValidator;
+import org.wetator.ide.theme.EditorTheme;
 
 /**
  * The editor for a single file. There is language support for wett and for configuration files.
@@ -59,7 +60,6 @@ public final class ScriptEditor extends JPanel {
   private static final long serialVersionUID = 1L;
   private static final Logger LOG = LogManager.getLogger(ScriptEditor.class);
   private static final char MAX_LATIN1_CHAR = 0xFF;
-  private static final Color CURRENT_COMMAND_COLOR = new Color(255, 226, 143);
 
   private final TextEditorPane textPane;
   private final RTextScrollPane scrollPane;
@@ -94,7 +94,14 @@ public final class ScriptEditor extends JPanel {
     scrollPane = new RTextScrollPane(textPane);
     scrollPane.setIconRowHeaderEnabled(true);
     add(scrollPane, BorderLayout.CENTER);
-    add(new ErrorStrip(textPane), BorderLayout.LINE_END);
+    EditorTheme.apply(textPane, scrollPane);
+
+    final ErrorStrip tmpErrorStrip = new ErrorStrip(textPane);
+    final Color tmpCaretColor = EditorTheme.getColor("editor.lineNumberForeground");
+    if (tmpCaretColor != null) {
+      tmpErrorStrip.setCaretMarkerColor(tmpCaretColor);
+    }
+    add(tmpErrorStrip, BorderLayout.LINE_END);
   }
 
   /**
@@ -265,8 +272,9 @@ public final class ScriptEditor extends JPanel {
     if (aLine > 0 && aLine <= textPane.getLineCount()) {
       goToLine(aLine);
       try {
-        currentCommandHighlight = textPane.addLineHighlight(aLine - 1, CURRENT_COMMAND_COLOR);
-        // the line of the caret has the same color otherwise
+        final Color tmpColor = EditorTheme.getColor("editor.currentCommandBackground");
+        currentCommandHighlight = textPane.addLineHighlight(aLine - 1, tmpColor == null ? Color.ORANGE : tmpColor);
+        // the color of the caret line would hide this one
         textPane.setHighlightCurrentLine(false);
       } catch (final BadLocationException e) {
         LOG.debug("Can't highlight line " + aLine, e);

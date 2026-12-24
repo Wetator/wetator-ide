@@ -50,6 +50,7 @@ import org.apache.logging.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rtextarea.RTextScrollPane;
 import org.wetator.ide.git.GitChange.Kind;
+import org.wetator.ide.theme.EditorTheme;
 
 /**
  * The view of the changes together with the git actions.
@@ -61,9 +62,6 @@ public final class GitPanel extends JPanel {
   private static final long serialVersionUID = 1L;
   private static final Logger LOG = LogManager.getLogger(GitPanel.class);
 
-  private static final Color ADDED_COLOR = new Color(0xDDF4DD);
-  private static final Color REMOVED_COLOR = new Color(0xFBDEDC);
-  private static final Color HUNK_COLOR = new Color(0xE3ECF7);
   private static final String TITLE = "Git";
 
   // one git command at a time
@@ -140,6 +138,7 @@ public final class GitPanel extends JPanel {
     diffArea.setEditable(false);
     diffArea.setHighlightCurrentLine(false);
     final RTextScrollPane tmpDiff = new RTextScrollPane(diffArea, false);
+    EditorTheme.apply(diffArea, tmpDiff);
     final JSplitPane tmpSplitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tmpChanges, tmpDiff);
     tmpSplitPane.setDividerLocation(460);
     add(tmpSplitPane, BorderLayout.CENTER);
@@ -223,13 +222,13 @@ public final class GitPanel extends JPanel {
       Color tmpColor = null;
       if (tmpLines[i].startsWith("@@")) {
         tmpHeader = false;
-        tmpColor = HUNK_COLOR;
+        tmpColor = EditorTheme.getColor("diff.hunkBackground");
       } else if (tmpLines[i].startsWith("diff ")) {
         tmpHeader = true;
       } else if (!tmpHeader && tmpLines[i].startsWith("+")) {
-        tmpColor = ADDED_COLOR;
+        tmpColor = EditorTheme.getColor("diff.addedBackground");
       } else if (!tmpHeader && tmpLines[i].startsWith("-")) {
-        tmpColor = REMOVED_COLOR;
+        tmpColor = EditorTheme.getColor("diff.removedBackground");
       }
       if (tmpColor != null) {
         try {

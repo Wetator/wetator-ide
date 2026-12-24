@@ -74,6 +74,7 @@ import org.wetator.ide.runner.RunnerMessage;
 import org.wetator.ide.runner.RunnerProcess;
 import org.wetator.ide.suite.SuitePanel;
 import org.wetator.ide.suite.TestSuite;
+import org.wetator.ide.theme.EditorTheme;
 
 /**
  * The main window.
@@ -197,6 +198,7 @@ public final class MainFrame extends JFrame {
     editorTabs.addChangeListener(anEvent -> updateActions());
 
     console.setEditable(false);
+    console.setFont(EditorTheme.getFont());
     leftTabs.addTab("Files", filesPanel);
     leftTabs.addTab("Suite", suitePanel);
     bottomTabs.addTab("Results", resultsPanel);
