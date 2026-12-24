@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Finds the wetator configuration to be used for a script.
@@ -31,6 +32,12 @@ public final class ConfigurationLocator {
 
   /** The default name of the configuration file. */
   public static final String CONFIG_FILE_NAME = "wetator.config";
+  /** The extension of the configuration files. */
+  public static final String CONFIG_FILE_EXTENSION = ".config";
+  /** The extension of the variables files. */
+  public static final String VARIABLES_FILE_EXTENSION = ".variables";
+
+  private static final String VARIABLES_FILE_NAME = "wetator" + VARIABLES_FILE_EXTENSION;
 
   /**
    * Looks for the configuration in the directory of the file and in all the parents up to the root.
@@ -56,6 +63,24 @@ public final class ConfigurationLocator {
       tmpDirectory = tmpDirectory.getParentFile();
     }
     return null;
+  }
+
+  /**
+   * @param aFile the file
+   * @return true if this is a configuration or a variables file
+   */
+  public static boolean isConfiguration(final File aFile) {
+    final String tmpName = aFile.getName().toLowerCase(Locale.ROOT);
+    return tmpName.endsWith(CONFIG_FILE_EXTENSION) || tmpName.endsWith(VARIABLES_FILE_EXTENSION);
+  }
+
+  /**
+   * @param aConfigFile the configuration file
+   * @return the additional variables file; the engine reads the one from the current directory and the ide starts the
+   *         engine in the directory of the configuration
+   */
+  public static File getVariablesFile(final File aConfigFile) {
+    return new File(aConfigFile.getAbsoluteFile().getParentFile(), VARIABLES_FILE_NAME);
   }
 
   /**

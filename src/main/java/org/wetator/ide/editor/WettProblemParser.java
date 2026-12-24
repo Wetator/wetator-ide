@@ -16,7 +16,8 @@
 
 package org.wetator.ide.editor;
 
-import java.io.File;
+import java.util.List;
+import java.util.function.Function;
 
 import javax.swing.text.BadLocationException;
 
@@ -26,30 +27,25 @@ import org.fife.ui.rsyntaxtextarea.parser.DefaultParseResult;
 import org.fife.ui.rsyntaxtextarea.parser.DefaultParserNotice;
 import org.fife.ui.rsyntaxtextarea.parser.ParseResult;
 import org.fife.ui.rsyntaxtextarea.parser.ParserNotice;
-import org.wetator.ide.language.CommandCatalog;
 import org.wetator.ide.language.WettProblem;
-import org.wetator.ide.language.WettValidator;
 
 /**
- * Shows the problems found by the {@link WettValidator} inside the editor.
+ * Shows the problems found by a validator inside the editor.
  *
  * @author rbri
  */
 public final class WettProblemParser extends AbstractParser {
 
-  private final WettValidator validator;
-  private final File directory;
+  private final Function<String, List<WettProblem>> validator;
 
   /**
    * The constructor.
    *
-   * @param aCatalog the available commands
-   * @param aDirectory the directory of the script; may be null
+   * @param aValidator returns the problems for the given text
    */
-  public WettProblemParser(final CommandCatalog aCatalog, final File aDirectory) {
+  public WettProblemParser(final Function<String, List<WettProblem>> aValidator) {
     super();
-    validator = new WettValidator(aCatalog);
-    directory = aDirectory;
+    validator = aValidator;
   }
 
   @Override
@@ -58,7 +54,7 @@ public final class WettProblemParser extends AbstractParser {
     tmpResult.setParsedLines(0, aDocument.getDefaultRootElement().getElementCount() - 1);
     try {
       final String tmpText = aDocument.getText(0, aDocument.getLength());
-      for (final WettProblem tmpProblem : validator.validate(tmpText, directory)) {
+      for (final WettProblem tmpProblem : validator.apply(tmpText)) {
         final DefaultParserNotice tmpNotice = new DefaultParserNotice(this, tmpProblem.getMessage(),
             tmpProblem.getLine() - 1, tmpProblem.getStartOffset(),
             Math.max(1, tmpProblem.getEndOffset() - tmpProblem.getStartOffset()));

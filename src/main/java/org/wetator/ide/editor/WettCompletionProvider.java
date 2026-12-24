@@ -112,7 +112,7 @@ public final class WettCompletionProvider extends DefaultCompletionProvider {
             tmpReplacement = StringUtils.rightPad(tmpName, tmpWidth);
             tmpReplacement += tmpReplacement.endsWith(" ") ? "|| " : " || ";
           }
-          aResult.add(new CommandCompletion(this, tmpName, tmpReplacement, createSummary(tmpCommand)));
+          aResult.add(new NamedCompletion(this, tmpName, tmpReplacement, createSummary(tmpCommand)));
         }
       }
     }
@@ -265,29 +265,6 @@ public final class WettCompletionProvider extends DefaultCompletionProvider {
       command = aCommand;
       column = aColumn;
       entered = anEntered;
-    }
-  }
-
-  /**
-   * Show only the name but insert the separator also.
-   */
-  private static final class CommandCompletion extends BasicCompletion {
-    private final String name;
-
-    private CommandCompletion(final WettCompletionProvider aProvider, final String aName, final String aReplacement,
-        final String aSummary) {
-      super(aProvider, aReplacement, null, aSummary);
-      name = aName;
-    }
-
-    @Override
-    public String getInputText() {
-      return name;
-    }
-
-    @Override
-    public String toString() {
-      return name;
     }
   }
 }

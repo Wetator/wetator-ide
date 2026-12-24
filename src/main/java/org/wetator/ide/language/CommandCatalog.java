@@ -76,29 +76,40 @@ public final class CommandCatalog {
     final CommandCatalog tmpCatalog = new CommandCatalog();
     tmpCatalog.add(new DefaultCommandSet());
 
-    final Properties tmpProperties = new Properties();
-    // same encoding as used by the engine
-    try (Reader tmpReader = Files.newBufferedReader(aConfigFile.toPath(), StandardCharsets.ISO_8859_1)) {
-      tmpProperties.load(tmpReader);
-    } catch (final IOException | IllegalArgumentException e) {
-      LOG.warn("Can't read configuration '" + aConfigFile + "'.", e);
-      tmpCatalog.problems.add("Can't read configuration '" + aConfigFile + "' (" + e.getMessage() + ").");
-      return tmpCatalog;
-    }
-
+    final Properties tmpProperties = tmpCatalog.read(aConfigFile);
     final String tmpCommandSets = tmpProperties.getProperty(WetatorConfiguration.PROPERTY_COMMAND_SETS, "");
     for (final String tmpClassName : tmpCommandSets.split(",")) {
       if (!tmpClassName.isBlank()) {
         tmpCatalog.addCommandSet(tmpClassName.trim());
       }
     }
-    for (final String tmpName : tmpProperties.stringPropertyNames()) {
-      if (tmpName.startsWith(WetatorConfiguration.VARIABLE_PREFIX)) {
-        // secret variables have a second prefix
-        tmpCatalog.variables.add(tmpName.replaceFirst("^\\$\\$?", ""));
-      }
+    tmpCatalog.addVariables(tmpProperties);
+    final File tmpVariablesFile = ConfigurationLocator.getVariablesFile(aConfigFile);
+    if (tmpVariablesFile.isFile()) {
+      tmpCatalog.addVariables(tmpCatalog.read(tmpVariablesFile));
     }
     return tmpCatalog;
+  }
+
+  private Properties read(final File aFile) {
+    final Properties tmpProperties = new Properties();
+    // same encoding as used by the engine
+    try (Reader tmpReader = Files.newBufferedReader(aFile.toPath(), StandardCharsets.ISO_8859_1)) {
+      tmpProperties.load(tmpReader);
+    } catch (final IOException | IllegalArgumentException e) {
+      LOG.warn("Can't read configuration '" + aFile + "'.", e);
+      problems.add("Can't read configuration '" + aFile + "' (" + e.getMessage() + ").");
+    }
+    return tmpProperties;
+  }
+
+  private void addVariables(final Properties aProperties) {
+    for (final String tmpName : aProperties.stringPropertyNames()) {
+      if (tmpName.startsWith(WetatorConfiguration.VARIABLE_PREFIX)) {
+        // secret variables have a second prefix
+        variables.add(tmpName.replaceFirst("^\\$\\$?", ""));
+      }
+    }
   }
 
   private void addCommandSet(final String aClassName) {

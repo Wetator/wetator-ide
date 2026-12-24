@@ -136,6 +136,8 @@ public final class MainFrame extends JFrame {
         this::chooseFile);
     final Action tmpOpenFolderAction = createAction("Open folder...", null, "Open a folder with tests", KeyEvent.VK_O,
         tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::chooseFolder);
+    final Action tmpOpenConfigAction = createAction("Open configuration", null,
+        "Open the configuration used for the current file", 0, 0, this::openConfiguration);
     saveAction = createAction("Save", null, "Save the current file", KeyEvent.VK_S, tmpMenuMask, () -> {
       final ScriptEditor tmpEditor = getCurrentEditor();
       if (tmpEditor != null) {
@@ -168,8 +170,8 @@ public final class MainFrame extends JFrame {
 
     final Action tmpExitAction = createAction("Exit", null, "Close the application", 0, 0, this::exit);
     setJMenuBar(createMenuBar(
-        createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, null, saveAction, tmpSaveAllAction,
-            tmpCloseAction, null, tmpExitAction),
+        createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, tmpOpenConfigAction, null, saveAction,
+            tmpSaveAllAction, tmpCloseAction, null, tmpExitAction),
         createMenu("Run", runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction, pauseAction,
             stopAction)));
     createContent();
@@ -346,8 +348,24 @@ public final class MainFrame extends JFrame {
 
   private void chooseFile() {
     final JFileChooser tmpChooser = createFileChooser();
+    tmpChooser.setFileFilter(new FileNameExtensionFilter("Wetator tests, suites and configurations", "wett", "wetsuite",
+        "config", "variables"));
     if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
       openFile(tmpChooser.getSelectedFile());
+    }
+  }
+
+  private void openConfiguration() {
+    final ScriptEditor tmpEditor = getCurrentEditor();
+    if (tmpEditor == null && folder == null) {
+      return;
+    }
+    // only the directory is of interest
+    final File tmpStart = tmpEditor == null ? new File(folder, ConfigurationLocator.CONFIG_FILE_NAME)
+        : tmpEditor.getFile();
+    final File tmpConfig = getConfiguration(tmpStart);
+    if (tmpConfig != null) {
+      openFile(tmpConfig);
     }
   }
 

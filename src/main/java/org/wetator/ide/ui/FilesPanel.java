@@ -43,6 +43,7 @@ import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 
+import org.wetator.ide.language.ConfigurationLocator;
 import org.wetator.ide.language.WettParser;
 import org.wetator.ide.suite.TestSuite;
 
@@ -181,7 +182,7 @@ public final class FilesPanel extends JPanel {
     }
     final String tmpName = aFile.getName().toLowerCase(Locale.ROOT);
     return aFile.isDirectory() || tmpName.endsWith(WettParser.FILE_EXTENSION)
-        || tmpName.endsWith(TestSuite.FILE_EXTENSION) || tmpName.endsWith(".config");
+        || tmpName.endsWith(TestSuite.FILE_EXTENSION) || ConfigurationLocator.isConfiguration(aFile);
   }
 
   /**

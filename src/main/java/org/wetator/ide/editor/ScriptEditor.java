@@ -20,8 +20,12 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 
 import javax.swing.Icon;
 import javax.swing.JPanel;
@@ -30,6 +34,7 @@ import javax.swing.text.BadLocationException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.fife.ui.autocomplete.AutoCompletion;
+import org.fife.ui.autocomplete.CompletionProvider;
 import org.fife.ui.autocomplete.DescWindowVisibility;
 import org.fife.ui.rsyntaxtextarea.ErrorStrip;
 import org.fife.ui.rsyntaxtextarea.FileLocation;
@@ -38,11 +43,14 @@ import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rtextarea.RTextScrollPane;
 import org.wetator.ide.language.CommandCatalog;
+import org.wetator.ide.language.ConfigValidator;
+import org.wetator.ide.language.ConfigurationLocator;
 import org.wetator.ide.language.WettParser;
+import org.wetator.ide.language.WettProblem;
+import org.wetator.ide.language.WettValidator;
 
 /**
- * The editor for a single file. The language support is available for wett files only, configuration files are shown as
- * properties.
+ * The editor for a single file. There is language support for wett and for configuration files.
  *
  * @author rbri
  */
@@ -50,6 +58,7 @@ public final class ScriptEditor extends JPanel {
 
   private static final long serialVersionUID = 1L;
   private static final Logger LOG = LogManager.getLogger(ScriptEditor.class);
+  private static final char MAX_LATIN1_CHAR = 0xFF;
   private static final Color CURRENT_COMMAND_COLOR = new Color(255, 226, 143);
 
   private final TextEditorPane textPane;
@@ -69,7 +78,9 @@ public final class ScriptEditor extends JPanel {
     file = aFile;
 
     textPane = new TextEditorPane();
-    textPane.load(FileLocation.create(aFile), StandardCharsets.UTF_8);
+    // the engine reads the configuration the same way
+    textPane.load(FileLocation.create(aFile),
+        isConfiguration() ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8);
     textPane.setTabSize(2);
     textPane.setTabsEmulated(true);
     textPane.setAntiAliasingEnabled(true);
@@ -92,20 +103,36 @@ public final class ScriptEditor extends JPanel {
    * @param aCatalog the available commands
    */
   public void setCatalog(final CommandCatalog aCatalog) {
-    if (!isScript()) {
-      return;
-    }
     final File tmpDirectory = file.getAbsoluteFile().getParentFile();
+    if (isScript()) {
+      ((RSyntaxDocument) textPane.getDocument()).setSyntaxStyle(new WettTokenMaker(aCatalog));
+      textPane.setMarkOccurrences(true);
+      final WettValidator tmpValidator = new WettValidator(aCatalog);
+      setLanguageSupport(new WettCompletionProvider(aCatalog, tmpDirectory),
+          aText -> tmpValidator.validate(aText, tmpDirectory));
+    } else if (isVariablesFile()) {
+      // there is nothing to suggest
+      setLanguageSupport(null, new ConfigValidator(tmpDirectory, true)::validate);
+    } else if (isConfiguration()) {
+      setLanguageSupport(new ConfigCompletionProvider(tmpDirectory),
+          new ConfigValidator(tmpDirectory, false)::validate);
+    }
+    textPane.repaint();
+  }
 
-    ((RSyntaxDocument) textPane.getDocument()).setSyntaxStyle(new WettTokenMaker(aCatalog));
-    textPane.setMarkOccurrences(true);
+  private void setLanguageSupport(final CompletionProvider aProvider,
+      final Function<String, List<WettProblem>> aValidator) {
     textPane.clearParsers();
-    textPane.addParser(new WettProblemParser(aCatalog, tmpDirectory));
+    textPane.addParser(new WettProblemParser(aValidator));
 
     if (autoCompletion != null) {
       autoCompletion.uninstall();
+      autoCompletion = null;
     }
-    autoCompletion = new AutoCompletion(new WettCompletionProvider(aCatalog, tmpDirectory));
+    if (aProvider == null) {
+      return;
+    }
+    autoCompletion = new AutoCompletion(aProvider);
     autoCompletion.setAutoCompleteSingleChoices(false);
     autoCompletion.setAutoActivationEnabled(true);
     autoCompletion.setAutoActivationDelay(250);
@@ -113,7 +140,6 @@ public final class ScriptEditor extends JPanel {
     autoCompletion.setChoicesWindowSize(360, 220);
     autoCompletion.setDescriptionWindowSize(360, 140);
     autoCompletion.install(textPane);
-    textPane.repaint();
   }
 
   /**
@@ -131,10 +157,14 @@ public final class ScriptEditor extends JPanel {
   }
 
   /**
-   * @return true if this is a configuration file
+   * @return true if this is a configuration or a variables file
    */
   public boolean isConfiguration() {
-    return file.getName().toLowerCase(Locale.ROOT).endsWith(".config");
+    return ConfigurationLocator.isConfiguration(file);
+  }
+
+  private boolean isVariablesFile() {
+    return file.getName().toLowerCase(Locale.ROOT).endsWith(ConfigurationLocator.VARIABLES_FILE_EXTENSION);
   }
 
   /**
@@ -155,7 +185,32 @@ public final class ScriptEditor extends JPanel {
    * @throws IOException if the file can't be written
    */
   public void save() throws IOException {
+    if (isConfiguration()) {
+      escapeUnsupportedChars();
+    }
     textPane.save();
+  }
+
+  /**
+   * All the other chars are not part of the encoding and would be replaced by a question mark.
+   */
+  private void escapeUnsupportedChars() {
+    final CharsetEncoder tmpEncoder = Charset.forName(textPane.getEncoding()).newEncoder();
+    final String tmpText = textPane.getText();
+    if (tmpEncoder.canEncode(tmpText)) {
+      return;
+    }
+    textPane.beginAtomicEdit();
+    try {
+      for (int i = tmpText.length() - 1; i >= 0; i--) {
+        final char tmpChar = tmpText.charAt(i);
+        if (tmpChar > MAX_LATIN1_CHAR) {
+          textPane.replaceRange(String.format("\\u%04X", (int) tmpChar), i, i + 1);
+        }
+      }
+    } finally {
+      textPane.endAtomicEdit();
+    }
   }
 
   /**

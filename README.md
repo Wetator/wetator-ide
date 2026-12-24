@@ -4,6 +4,7 @@ A small desktop application to edit and run [Wetator](https://www.wetator.org) t
 
 * editor with syntax highlighting, suggestions (commands, modules, variables, values already used in the file) and
   problem markers
+* the same for the configuration (`wetator.config`) and the variables file (`wetator.variables`)
 * run a file, or run it step by step; after every command the page is shown the way HtmlUnit sees it, the used control
   is highlighted
 * test suites (`*.wetsuite`) to run a bunch of files together
@@ -45,6 +46,9 @@ Open a folder with your tests (*File > Open folder...*); try `samples/wetator_te
 * All files are saved before a run and before commit or pull.
 * The `wetator.config` is searched in the directory of the test (or suite) and then in the parent directories up to the
   open folder. If there is none, the ide offers to create one.
+* *File > Open configuration* opens the configuration used for the current file.
+* Configuration files are read and written with the encoding the engine uses (ISO-8859-1). All other chars are replaced
+  by an unicode escape during save.
 * *Open report* is available if the configuration defines `wetator.xslTemplates`.
 * The git view uses the installed git command, so your credentials and ssh keys are working. New files are not checked
   by default. If there are conflicts after a pull: fix the files in the editor, check them and commit.
@@ -69,5 +73,8 @@ The step mode is implemented by `StepController` and `RunnerProgressListener`; t
 * JavaScript timers of the page are still running while the test is waiting.
 * While waiting, the engine holds the lock for its progress listeners. A page that logs something from a timer (e.g. an
   alert) blocks until the next step.
+
+The supported properties are listed in `ConfigProperty`; the engine does not provide this information, so new properties
+have to be added there.
 
 If the engine gets a step mode of its own, `StepController` is the place to connect it.
