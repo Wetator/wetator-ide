@@ -65,7 +65,7 @@ public final class RunnerMessage {
     COMMAND_ERROR,
     /** The command is finished. */
     COMMAND_END,
-    /** The page as seen by the browser was saved; values: file, query part of the url. */
+    /** The page as seen by the browser was saved; values: file, query of the url, true if before the action. */
     PAGE,
     /** A problem outside of a command; values: message. */
     ERROR

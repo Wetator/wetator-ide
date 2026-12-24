@@ -49,7 +49,11 @@ Open a folder with your tests (*File > Open folder...*); try `samples/wetator_te
 * *File > Open configuration* opens the configuration used for the current file.
 * Configuration files are read and written with the encoding the engine uses (ISO-8859-1). All other chars are replaced
   by an unicode escape during save.
-* *Open report* is available if the configuration defines `wetator.xslTemplates`.
+* The report is shown in the preview at the end of a run. Select a result, or click on the ruler of the editor beside of
+  the command, to see the page of this command. *Before*, *After* and *Report* above the preview switch the content.
+  *Open report in browser* uses the browser of the system. If the configuration does not define
+  `wetator.xslTemplates`, the ide uses its own copy of the Wetator template (`ReportWriter`).
+* The console shows the same output as Wetator started from the command line.
 * The git view uses the installed git command, so your credentials and ssh keys are working. New files are not checked
   by default. If there are conflicts after a pull: fix the files in the editor, check them and commit.
 

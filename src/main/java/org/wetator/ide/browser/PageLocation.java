@@ -17,6 +17,7 @@
 package org.wetator.ide.browser;
 
 import java.io.File;
+import java.net.URI;
 import java.util.Objects;
 
 /**
@@ -38,6 +39,26 @@ public final class PageLocation {
   public PageLocation(final File aFile, final String aQuery) {
     file = aFile;
     query = aQuery;
+  }
+
+  /**
+   * @param anUrl the url
+   * @return the location or null if this is not the url of a local file
+   */
+  public static PageLocation fromUrl(final String anUrl) {
+    try {
+      final String tmpUrl = withoutFragment(anUrl);
+      final int tmpQuery = tmpUrl.indexOf('?');
+      final File tmpFile = new File(URI.create(tmpQuery < 0 ? tmpUrl : tmpUrl.substring(0, tmpQuery)));
+      return new PageLocation(tmpFile, tmpQuery < 0 ? "" : tmpUrl.substring(tmpQuery + 1));
+    } catch (final IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  private static String withoutFragment(final String anUrl) {
+    final int tmpFragment = anUrl.indexOf('#');
+    return tmpFragment < 0 ? anUrl : anUrl.substring(0, tmpFragment);
   }
 
   /**

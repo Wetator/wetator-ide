@@ -17,6 +17,7 @@
 package org.wetator.ide.runner;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.function.Consumer;
 
@@ -171,8 +172,25 @@ public final class RunnerProgressListener implements IProgressListener {
           tmpReport = tmpFile.getAbsolutePath();
         }
       }
+      if (engine.getConfiguration().getXslTemplates().isEmpty()) {
+        tmpReport = writeDefaultReport();
+      }
+    }
+    if (!tmpReport.isEmpty()) {
+      System.err.println("Report:     '" + tmpReport + "'"); // NOPMD
     }
     send(Type.RUN_END, tmpReport);
+  }
+
+  private String writeDefaultReport() {
+    try {
+      final File tmpReport = ReportWriter.write(engine.getConfiguration());
+      return tmpReport == null ? "" : tmpReport.getAbsolutePath();
+    } catch (final IOException e) {
+      // the results are still valid; this is visible in the console
+      System.err.println("Can't write the report: " + e); // NOPMD
+      return "";
+    }
   }
 
   @Override
@@ -182,20 +200,21 @@ public final class RunnerProgressListener implements IProgressListener {
 
   @Override
   public void responseStored(final String aResponseFileName) {
-    reportPage(aResponseFileName);
+    reportPage(aResponseFileName, false);
   }
 
   @Override
   public void highlightedResponse(final String aResponseFileName) {
-    reportPage(aResponseFileName);
+    // the engine marks the control before using it
+    reportPage(aResponseFileName, true);
   }
 
-  private void reportPage(final String aResponseFileName) {
+  private void reportPage(final String aResponseFileName, final boolean aBeforeFlag) {
     pageReported = true;
     final int tmpQuery = aResponseFileName.indexOf('?');
     final String tmpFileName = tmpQuery < 0 ? aResponseFileName : aResponseFileName.substring(0, tmpQuery);
     send(Type.PAGE, new File(getOutputDir(), tmpFileName).getAbsolutePath(),
-        tmpQuery < 0 ? "" : aResponseFileName.substring(tmpQuery + 1));
+        tmpQuery < 0 ? "" : aResponseFileName.substring(tmpQuery + 1), Boolean.toString(aBeforeFlag));
   }
 
   @Override

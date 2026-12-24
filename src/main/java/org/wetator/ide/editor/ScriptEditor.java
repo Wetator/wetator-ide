@@ -18,17 +18,25 @@ package org.wetator.ide.editor;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Point;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 
 import javax.swing.Icon;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 
 import org.apache.logging.log4j.LogManager;
@@ -41,6 +49,7 @@ import org.fife.ui.rsyntaxtextarea.FileLocation;
 import org.fife.ui.rsyntaxtextarea.RSyntaxDocument;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
+import org.fife.ui.rtextarea.GutterIconInfo;
 import org.fife.ui.rtextarea.RTextScrollPane;
 import org.wetator.ide.language.CommandCatalog;
 import org.wetator.ide.language.ConfigValidator;
@@ -66,6 +75,8 @@ public final class ScriptEditor extends JPanel {
   private File file;
   private transient AutoCompletion autoCompletion;
   private transient Object currentCommandHighlight;
+  /** The markers with the line at the time of the run; the markers are moved if the text changes. */
+  private final transient Map<GutterIconInfo, Integer> results = new HashMap<>();
 
   /**
    * The constructor.
@@ -102,6 +113,44 @@ public final class ScriptEditor extends JPanel {
       tmpErrorStrip.setCaretMarkerColor(tmpCaretColor);
     }
     add(tmpErrorStrip, BorderLayout.LINE_END);
+  }
+
+  /**
+   * @param aListener informed if the user clicks on the ruler beside of an executed command; gets the line (starting
+   *        with 1) as it was during the run
+   */
+  public void setResultListener(final IntConsumer aListener) {
+    final MouseAdapter tmpMouseListener = new MouseAdapter() {
+      @Override
+      public void mouseClicked(final MouseEvent anEvent) {
+        final int tmpLine = SwingUtilities.isLeftMouseButton(anEvent) ? getResultLine(anEvent.getY()) : 0;
+        if (tmpLine > 0) {
+          aListener.accept(tmpLine);
+        }
+      }
+    };
+    // the icons and the line numbers
+    for (final Component tmpComponent : scrollPane.getGutter().getComponents()) {
+      tmpComponent.addMouseListener(tmpMouseListener);
+    }
+  }
+
+  private int getResultLine(final int anY) {
+    try {
+      final int tmpLine = textPane.getLineOfOffset(textPane.viewToModel2D(new Point(0, anY)));
+      // the area below the last line
+      if (anY >= textPane.yForLine(tmpLine) + textPane.getLineHeight()) {
+        return 0;
+      }
+      for (final Map.Entry<GutterIconInfo, Integer> tmpResult : results.entrySet()) {
+        if (textPane.getLineOfOffset(tmpResult.getKey().getMarkedOffset()) == tmpLine) {
+          return tmpResult.getValue();
+        }
+      }
+    } catch (final BadLocationException e) {
+      LOG.debug("Can't find the line at " + anY, e);
+    }
+    return 0;
   }
 
   /**
@@ -259,6 +308,25 @@ public final class ScriptEditor extends JPanel {
   }
 
   /**
+   * Goes to a command of the last run; works also if there are changes since the run.
+   *
+   * @param aLine the line (starting with 1) as it was during the run
+   */
+  public void goToResult(final int aLine) {
+    int tmpLine = aLine;
+    try {
+      for (final Map.Entry<GutterIconInfo, Integer> tmpResult : results.entrySet()) {
+        if (tmpResult.getValue() == aLine) {
+          tmpLine = textPane.getLineOfOffset(tmpResult.getKey().getMarkedOffset()) + 1;
+        }
+      }
+    } catch (final BadLocationException e) {
+      LOG.debug("Can't find the command of line " + aLine, e);
+    }
+    goToLine(tmpLine);
+  }
+
+  /**
    * Marks the command that is executed next.
    *
    * @param aLine the line (starting with 1); 0 removes the mark
@@ -292,7 +360,7 @@ public final class ScriptEditor extends JPanel {
   public void setResult(final int aLine, final Icon anIcon, final String aToolTip) {
     if (aLine > 0 && aLine <= textPane.getLineCount()) {
       try {
-        scrollPane.getGutter().addLineTrackingIcon(aLine - 1, anIcon, aToolTip);
+        results.put(scrollPane.getGutter().addLineTrackingIcon(aLine - 1, anIcon, aToolTip), aLine);
       } catch (final BadLocationException e) {
         LOG.debug("Can't mark line " + aLine, e);
       }
@@ -305,5 +373,6 @@ public final class ScriptEditor extends JPanel {
   public void clearResults() {
     setCurrentCommand(0);
     scrollPane.getGutter().removeAllTrackingIcons();
+    results.clear();
   }
 }

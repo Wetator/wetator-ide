@@ -130,6 +130,9 @@ public final class RunModel {
         final Entry tmpCommand = commandStack.peek();
         if (tmpCommand != null) {
           tmpCommand.page = lastPage;
+          if (Boolean.parseBoolean(aMessage.getValue(2))) {
+            tmpCommand.pageBefore = lastPage;
+          }
         }
         return tmpCommand;
       case ERROR:
@@ -158,6 +161,7 @@ public final class RunModel {
     final boolean tmpComment = Boolean.parseBoolean(aMessage.getValue(3));
     final Entry tmpEntry = add(new Entry(2 + commandStack.size(), false, aMessage.getValue(0),
         Integer.parseInt(aMessage.getValue(1)), aMessage.getValue(2)));
+    tmpEntry.pageBefore = lastPage;
     if (!tmpComment) {
       steps++;
       tmpEntry.status = Status.RUNNING;
@@ -244,6 +248,20 @@ public final class RunModel {
   }
 
   /**
+   * @param aFile the test file
+   * @param aLine the line (starting with 1)
+   * @return the entry with the worst result for this line or null if the line was not executed
+   */
+  public Entry getWorstEntry(final File aFile, final int aLine) {
+    for (final Entry tmpEntry : getWorstEntries(aFile)) {
+      if (tmpEntry.line == aLine) {
+        return tmpEntry;
+      }
+    }
+    return null;
+  }
+
+  /**
    * @param anEntry the entry
    * @return true if there is no worse result for the same line
    */
@@ -284,6 +302,7 @@ public final class RunModel {
     private Status status = Status.NONE;
     private String message = "";
     private PageLocation page;
+    private PageLocation pageBefore;
 
     private Entry(final int aDepth, final boolean aGroupFlag, final String aFile, final int aLine,
         final String aText) {
@@ -341,6 +360,13 @@ public final class RunModel {
      */
     public String getMessage() {
       return message;
+    }
+
+    /**
+     * @return the page as seen before the command (with the used control highlighted if available) or null
+     */
+    public PageLocation getPageBefore() {
+      return pageBefore;
     }
 
     /**

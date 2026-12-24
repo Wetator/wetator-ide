@@ -130,6 +130,8 @@ public final class MainFrame extends JFrame {
   private final transient Action resumeAction;
   private final transient Action pauseAction;
   private final transient Action stopAction;
+  private final transient Action showReportAction;
+  private final transient Action openReportAction;
 
   private File folder;
   private transient RunnerProcess runner;
@@ -147,7 +149,7 @@ public final class MainFrame extends JFrame {
     filesPanel = new FilesPanel(this::openByUser, this::addToSuite);
     suitePanel = new SuitePanel(this::runSuite, this::openByUser);
     browserPanel = new BrowserPanel();
-    resultsPanel = new ResultsPanel(this::showEntry, this::openReport);
+    resultsPanel = new ResultsPanel(this::showEntry, this::showReport, this::openReport);
     gitPanel = new GitPanel(this::saveAll, this::filesChanged, this::appendToConsole);
 
     final Action tmpNewAction = createAction("New test...", null, "Create a new wett file", KeyEvent.VK_N, tmpMenuMask,
@@ -188,6 +190,11 @@ public final class MainFrame extends JFrame {
       }
     });
 
+    showReportAction = createAction("Show report", null, "Show the report of the last run in the preview", 0, 0,
+        this::showReport);
+    openReportAction = createAction("Open report in browser", null,
+        "Open the report of the last run with the default browser of the system", 0, 0, this::openReport);
+
     final Action tmpExitAction = createAction("Exit", null, "Close the application", 0, 0, this::exit);
     final JMenu tmpFileMenu = createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, tmpOpenConfigAction,
         null, saveAction, saveAllAction, tmpCloseAction, null, tmpExitAction);
@@ -195,7 +202,7 @@ public final class MainFrame extends JFrame {
     tmpFileMenu.insert(createRecentMenu(), 4);
     setJMenuBar(createMenuBar(tmpFileMenu,
         createMenu("Run", runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction, pauseAction,
-            stopAction),
+            stopAction, null, showReportAction, openReportAction),
         createHelpMenu()));
     createContent();
     updateActions();
@@ -537,6 +544,12 @@ public final class MainFrame extends JFrame {
         return;
       }
       tmpEditor.setCatalog(loadCatalog(tmpFile));
+      tmpEditor.setResultListener(aLine -> {
+        final Entry tmpEntry = runModel.getWorstEntry(tmpFile, aLine);
+        if (tmpEntry != null) {
+          resultsPanel.select(tmpEntry);
+        }
+      });
       final ScriptEditor tmpNewEditor = tmpEditor;
       tmpEditor.getTextPane().addPropertyChangeListener(TextEditorPane.DIRTY_PROPERTY,
           anEvent -> {
@@ -703,7 +716,7 @@ public final class MainFrame extends JFrame {
     runModel = new RunModel();
     waiting = false;
     resultsPanel.setModel(runModel);
-    browserPanel.showPage(null, "");
+    browserPanel.clear();
     bottomTabs.setSelectedComponent(resultsPanel);
     statusLabel.setText(" Running with " + tmpConfig);
 
@@ -784,6 +797,8 @@ public final class MainFrame extends JFrame {
     runModel.terminated();
     clearCurrentCommand();
     resultsPanel.finished();
+    browserPanel.setReport(runModel.getReportFile());
+    showReport();
     if (runModel.getEntries().isEmpty() && anExitCode != 0) {
       bottomTabs.setSelectedIndex(bottomTabs.getTabCount() - 1);
     }
@@ -806,7 +821,8 @@ public final class MainFrame extends JFrame {
   }
 
   private void showPage(final Entry anEntry) {
-    browserPanel.showPage(anEntry.getPage(), "After line " + anEntry.getLine() + ": " + anEntry.getText());
+    browserPanel.showPages(anEntry.getPageBefore(), anEntry.getPage(),
+        "line " + anEntry.getLine() + ": " + anEntry.getText());
   }
 
   private void showEntry(final Entry anEntry) {
@@ -817,9 +833,13 @@ public final class MainFrame extends JFrame {
       openFile(anEntry.getFile());
       final ScriptEditor tmpEditor = findEditor(anEntry.getFile());
       if (tmpEditor != null && anEntry.getLine() > 0) {
-        tmpEditor.goToLine(anEntry.getLine());
+        tmpEditor.goToResult(anEntry.getLine());
       }
     }
+  }
+
+  private void showReport() {
+    browserPanel.showReport();
   }
 
   private void openReport() {
@@ -843,6 +863,9 @@ public final class MainFrame extends JFrame {
     resumeAction.setEnabled(tmpRunning && waiting);
     pauseAction.setEnabled(tmpRunning && !waiting);
     stopAction.setEnabled(tmpRunning);
+    final boolean tmpReport = !tmpRunning && runModel.getReportFile() != null;
+    showReportAction.setEnabled(tmpReport);
+    openReportAction.setEnabled(tmpReport);
   }
 
   // ---------------------------------------------------------------- common

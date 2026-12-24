@@ -27,6 +27,8 @@ import java.nio.charset.StandardCharsets;
 
 import org.wetator.core.WetatorEngine;
 import org.wetator.ide.runner.RunnerMessage.Type;
+import org.wetator.ide.runner.StepController.RunStoppedError;
+import org.wetator.progresslistener.StdOutProgressListener;
 
 /**
  * The main class of the process that runs the tests.<br>
@@ -71,6 +73,8 @@ public final class WetatorRunner {
     final WetatorEngine tmpEngine = new WetatorEngine();
     try {
       tmpEngine.addProgressListener(tmpListener);
+      // the same output as from the command line
+      tmpEngine.addProgressListener(new ConsoleListener());
       tmpEngine.setConfigFileName(anArgsArray[tmpPos]);
       tmpPos++;
       tmpEngine.init();
@@ -107,6 +111,20 @@ public final class WetatorRunner {
     }, "wetator-ide commands");
     tmpThread.setDaemon(true);
     tmpThread.start();
+  }
+
+  /**
+   * Writes the progress to the console of the ide.
+   */
+  private static final class ConsoleListener extends StdOutProgressListener {
+
+    @Override
+    public void error(final Throwable aThrowable) {
+      // stopped by the user; this is not a problem
+      if (!(aThrowable instanceof RunStoppedError)) {
+        super.error(aThrowable);
+      }
+    }
   }
 
   /**

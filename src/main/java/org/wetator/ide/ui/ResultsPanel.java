@@ -18,7 +18,10 @@ package org.wetator.ide.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
@@ -28,6 +31,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 
@@ -48,10 +52,12 @@ public final class ResultsPanel extends JPanel {
   private static final int[] COLUMN_WIDTHS = { 90, 50, 420, 460 };
   private static final int INDENTATION = 16;
 
+  private final transient Consumer<Entry> selectionListener;
   private final JTable table;
   private final EntryTableModel tableModel;
   private final JLabel summary;
-  private final JButton reportButton;
+  private final JButton showReportButton;
+  private final JButton openReportButton;
   private transient RunModel model = new RunModel();
   private boolean updating;
 
@@ -59,10 +65,13 @@ public final class ResultsPanel extends JPanel {
    * The constructor.
    *
    * @param aSelectionListener informed if the user selects an entry
-   * @param aReportAction called to open the report
+   * @param aShowReportAction called to show the report in the ide
+   * @param anOpenReportAction called to open the report with the browser of the system
    */
-  public ResultsPanel(final Consumer<Entry> aSelectionListener, final Runnable aReportAction) {
+  public ResultsPanel(final Consumer<Entry> aSelectionListener, final Runnable aShowReportAction,
+      final Runnable anOpenReportAction) {
     super(new BorderLayout());
+    selectionListener = aSelectionListener;
     tableModel = new EntryTableModel();
     table = new JTable(tableModel);
     table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -78,18 +87,40 @@ public final class ResultsPanel extends JPanel {
       }
     });
 
+    // the preview might show something else (e.g. the report) in the meantime
+    table.addMouseListener(new MouseAdapter() {
+      @Override
+      public void mouseClicked(final MouseEvent anEvent) {
+        final int tmpRow = table.rowAtPoint(anEvent.getPoint());
+        if (SwingUtilities.isLeftMouseButton(anEvent) && tmpRow >= 0 && tmpRow == table.getSelectedRow()) {
+          aSelectionListener.accept(model.getEntries().get(tmpRow));
+        }
+      }
+    });
+
     summary = new JLabel("Nothing executed so far.");
-    reportButton = new JButton("Open report");
-    reportButton.setToolTipText("The report is available if the configuration defines a xsl template");
-    reportButton.setEnabled(false);
-    reportButton.addActionListener(anEvent -> aReportAction.run());
+    showReportButton = new JButton("Show report");
+    showReportButton.setToolTipText("Show the report of the last run in the preview");
+    showReportButton.addActionListener(anEvent -> aShowReportAction.run());
+    openReportButton = new JButton("Open report in browser");
+    openReportButton.setToolTipText("Open the report of the last run with the default browser of the system");
+    openReportButton.addActionListener(anEvent -> anOpenReportAction.run());
+    setReportEnabled(false);
+    final JPanel tmpButtons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
+    tmpButtons.add(showReportButton);
+    tmpButtons.add(openReportButton);
 
     final JPanel tmpHeader = new JPanel(new BorderLayout());
     tmpHeader.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 4));
     tmpHeader.add(summary, BorderLayout.CENTER);
-    tmpHeader.add(reportButton, BorderLayout.LINE_END);
+    tmpHeader.add(tmpButtons, BorderLayout.LINE_END);
     add(tmpHeader, BorderLayout.PAGE_START);
     add(new JScrollPane(table), BorderLayout.CENTER);
+  }
+
+  private void setReportEnabled(final boolean anEnabledFlag) {
+    showReportButton.setEnabled(anEnabledFlag);
+    openReportButton.setEnabled(anEnabledFlag);
   }
 
   /**
@@ -98,7 +129,7 @@ public final class ResultsPanel extends JPanel {
   public void setModel(final RunModel aModel) {
     model = aModel;
     tableModel.fireTableDataChanged();
-    reportButton.setEnabled(false);
+    setReportEnabled(false);
     summary.setText("Running...");
   }
 
@@ -122,6 +153,25 @@ public final class ResultsPanel extends JPanel {
     summary.setText(model.getSummary());
   }
 
+  /**
+   * Selects an entry; same as a click from the user.
+   *
+   * @param anEntry the entry
+   */
+  public void select(final Entry anEntry) {
+    final int tmpRow = model.getEntries().indexOf(anEntry);
+    if (tmpRow < 0 || tmpRow >= table.getRowCount()) {
+      return;
+    }
+    if (tmpRow == table.getSelectedRow()) {
+      // there is no event if the selection is the same
+      selectionListener.accept(anEntry);
+    } else {
+      table.setRowSelectionInterval(tmpRow, tmpRow);
+    }
+    table.scrollRectToVisible(table.getCellRect(tmpRow, 0, true));
+  }
+
   private void follow(final int aRow) {
     updating = true;
     try {
@@ -139,7 +189,7 @@ public final class ResultsPanel extends JPanel {
     tableModel.knownRows = model.getEntries().size();
     tableModel.fireTableDataChanged();
     summary.setText((model.isSuccessful() ? "Success   " : "Failure   ") + model.getSummary());
-    reportButton.setEnabled(model.getReportFile() != null);
+    setReportEnabled(model.getReportFile() != null);
 
     // the first problem is the interesting one
     for (int i = 0; i < model.getEntries().size(); i++) {

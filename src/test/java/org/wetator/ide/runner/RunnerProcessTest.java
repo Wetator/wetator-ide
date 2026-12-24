@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -151,6 +153,49 @@ public class RunnerProcessTest {
   }
 
   @Test
+  public void pageBefore() throws Exception {
+    final File tmpTest = createTest("a.wett", "open-url || /", "click-on || Greet");
+    start(false, tmpTest);
+    waitFor(Type.RUN_END);
+
+    Assert.assertNull(model.getWorstEntry(tmpTest, 1).getPageBefore());
+    final Entry tmpClick = model.getWorstEntry(tmpTest, 2);
+    Assert.assertEquals(listener.output.toString(), Status.OK, tmpClick.getStatus());
+    // the same page but with the button highlighted
+    Assert.assertEquals(model.getWorstEntry(tmpTest, 1).getPage().getFile(), tmpClick.getPageBefore().getFile());
+    Assert.assertTrue(tmpClick.getPageBefore().toUrl().contains("?highlight="));
+    Assert.assertNotEquals(tmpClick.getPageBefore().getFile(), tmpClick.getPage().getFile());
+    Assert.assertNull(model.getWorstEntry(tmpTest, 3));
+  }
+
+  @Test
+  public void report() throws Exception {
+    start(false, createTest("a.wett", "open-url || /"));
+    waitFor(Type.RUN_END);
+
+    final File tmpReport = model.getReportFile();
+    Assert.assertNotNull(listener.output.toString(), tmpReport);
+    Assert.assertEquals(new File(config.getParentFile(), "logs/run_report.xsl.html").getCanonicalFile(),
+        tmpReport.getCanonicalFile());
+    final String tmpContent = new String(Files.readAllBytes(tmpReport.toPath()), StandardCharsets.UTF_8);
+    Assert.assertTrue(tmpContent, tmpContent.contains("a.wett"));
+
+    // all the images and scripts have to be there
+    final Matcher tmpMatcher = Pattern.compile("resources/[\\w.-]+").matcher(tmpContent);
+    int tmpCount = 0;
+    while (tmpMatcher.find()) {
+      Assert.assertTrue(tmpMatcher.group(), new File(tmpReport.getParentFile(), tmpMatcher.group()).isFile());
+      tmpCount++;
+    }
+    Assert.assertTrue(tmpCount > 0);
+
+    Assert.assertEquals(0, listener.exitCodes.poll(TIMEOUT_IN_SECONDS, TimeUnit.SECONDS).intValue());
+    final String tmpOutput = String.join("\n", listener.output);
+    Assert.assertTrue(tmpOutput, tmpOutput.contains("Success\n"));
+    Assert.assertTrue(tmpOutput, tmpOutput.contains(tmpReport.getPath()));
+  }
+
+  @Test
   public void step() throws Exception {
     final RunnerProcess tmpRunner = start(true,
         createTest("a.wett", "# comment", "open-url || /", "assert-title || Demo", "click-on || Greet",
@@ -192,6 +237,8 @@ public class RunnerProcessTest {
       Assert.assertNotEquals(Status.ERROR, tmpEntry.getStatus());
     }
     Assert.assertEquals(0, listener.exitCodes.poll(TIMEOUT_IN_SECONDS, TimeUnit.SECONDS).intValue());
+    final String tmpOutput = String.join("\n", listener.output);
+    Assert.assertFalse(tmpOutput, tmpOutput.contains("RunStoppedError"));
     Assert.assertTrue(new File(config.getParentFile(), "logs/wetresult.xml").isFile());
   }
 
