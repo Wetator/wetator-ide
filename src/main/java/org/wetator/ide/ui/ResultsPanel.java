@@ -33,6 +33,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 
 import org.wetator.ide.runner.RunModel;
 import org.wetator.ide.runner.RunModel.Entry;
+import org.wetator.ide.theme.IdeIcon;
 
 /**
  * Shows the results of a run as list.

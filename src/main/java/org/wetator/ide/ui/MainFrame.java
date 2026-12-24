@@ -74,7 +74,9 @@ import org.wetator.ide.runner.RunnerMessage;
 import org.wetator.ide.runner.RunnerProcess;
 import org.wetator.ide.suite.SuitePanel;
 import org.wetator.ide.suite.TestSuite;
+import org.wetator.ide.theme.AppIcon;
 import org.wetator.ide.theme.EditorTheme;
+import org.wetator.ide.theme.IdeIcon;
 
 /**
  * The main window.
@@ -123,6 +125,7 @@ public final class MainFrame extends JFrame {
    */
   public MainFrame() {
     super(TITLE);
+    setIconImages(AppIcon.createImages());
     final int tmpMenuMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
 
     filesPanel = new FilesPanel(this::openFile, this::addToSuite);
@@ -139,7 +142,7 @@ public final class MainFrame extends JFrame {
         tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::chooseFolder);
     final Action tmpOpenConfigAction = createAction("Open configuration", null,
         "Open the configuration used for the current file", 0, 0, this::openConfiguration);
-    saveAction = createAction("Save", null, "Save the current file", KeyEvent.VK_S, tmpMenuMask, () -> {
+    saveAction = createAction("Save", IdeIcon.SAVE, "Save the current file", KeyEvent.VK_S, tmpMenuMask, () -> {
       final ScriptEditor tmpEditor = getCurrentEditor();
       if (tmpEditor != null) {
         save(tmpEditor);
@@ -153,9 +156,9 @@ public final class MainFrame extends JFrame {
     // the same keys as used by eclipse
     runAction = createAction("Run", IdeIcon.RUN, "Run the current file", KeyEvent.VK_F11, InputEvent.CTRL_DOWN_MASK,
         () -> runCurrentFile(false));
-    runStepAction = createAction("Run step by step", IdeIcon.RUN_STEP,
+    runStepAction = createAction("Run steps", IdeIcon.RUN_STEP,
         "Run the current file and wait before every command", KeyEvent.VK_F11, 0, () -> runCurrentFile(true));
-    runSuiteAction = createAction("Run suite", IdeIcon.RUN_ALL, "Run all the checked files of the suite",
+    runSuiteAction = createAction("Run suite", IdeIcon.RUN_SUITE, "Run all the checked files of the suite",
         KeyEvent.VK_F11, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::runSuite);
     stepAction = createAction("Step", IdeIcon.STEP, "Execute the next command", KeyEvent.VK_F6, 0,
         () -> sendCommand(RunnerCommand.STEP));
@@ -232,9 +235,9 @@ public final class MainFrame extends JFrame {
     add(statusLabel, BorderLayout.PAGE_END);
   }
 
-  private static Action createAction(final String aName, final Icon anIcon, final String aToolTip, final int aKeyCode,
+  private static Action createAction(final String aName, final IdeIcon anIcon, final String aToolTip, final int aKeyCode,
       final int aModifiers, final Runnable aRunnable) {
-    final Action tmpAction = new AbstractAction(aName, anIcon) {
+    final Action tmpAction = new AbstractAction(aName) {
       private static final long serialVersionUID = 1L;
 
       @Override
@@ -242,6 +245,10 @@ public final class MainFrame extends JFrame {
         aRunnable.run();
       }
     };
+    if (anIcon != null) {
+      tmpAction.putValue(Action.SMALL_ICON, anIcon.getSmall());
+      tmpAction.putValue(Action.LARGE_ICON_KEY, anIcon.getLarge());
+    }
     String tmpToolTip = aToolTip;
     if (aKeyCode != 0) {
       final KeyStroke tmpKeyStroke = KeyStroke.getKeyStroke(aKeyCode, aModifiers);
@@ -303,8 +310,8 @@ public final class MainFrame extends JFrame {
         final JButton tmpButton = aToolBar.add(tmpAction);
         tmpButton.setFocusable(false);
         tmpButton.setHideActionText(false);
-        tmpButton.setHorizontalTextPosition(SwingConstants.TRAILING);
-        tmpButton.setVerticalTextPosition(SwingConstants.CENTER);
+        tmpButton.setHorizontalTextPosition(SwingConstants.CENTER);
+        tmpButton.setVerticalTextPosition(SwingConstants.BOTTOM);
       }
     }
   }

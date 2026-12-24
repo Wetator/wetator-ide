@@ -46,6 +46,7 @@ import javax.swing.tree.TreePath;
 import org.wetator.ide.language.ConfigurationLocator;
 import org.wetator.ide.language.WettParser;
 import org.wetator.ide.suite.TestSuite;
+import org.wetator.ide.theme.IdeIcon;
 
 /**
  * The files of the current folder. Only the folders and the files supported by the ide are visible.
@@ -234,7 +235,23 @@ public final class FilesPanel extends JPanel {
         final boolean anExpanded, final boolean aLeaf, final int aRow, final boolean aFocus) {
       final Object tmpFile = ((DefaultMutableTreeNode) aValue).getUserObject();
       final String tmpText = tmpFile instanceof File ? ((File) tmpFile).getName() : "";
-      return super.getTreeCellRendererComponent(aTree, tmpText, aSelected, anExpanded, aLeaf, aRow, aFocus);
+      super.getTreeCellRendererComponent(aTree, tmpText, aSelected, anExpanded, aLeaf, aRow, aFocus);
+      if (tmpFile instanceof File) {
+        setIcon(getFileIcon((File) tmpFile, !aLeaf).getSmall());
+        setIconTextGap(6);
+      }
+      return this;
+    }
+
+    private static IdeIcon getFileIcon(final File aFile, final boolean aFolderFlag) {
+      if (aFolderFlag) {
+        return IdeIcon.FOLDER;
+      }
+      if (ConfigurationLocator.isConfiguration(aFile)) {
+        return IdeIcon.CONFIGURATION;
+      }
+      return aFile.getName().toLowerCase(Locale.ROOT).endsWith(TestSuite.FILE_EXTENSION) ? IdeIcon.SUITE
+          : IdeIcon.SCRIPT;
     }
   }
 }

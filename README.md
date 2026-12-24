@@ -65,7 +65,7 @@ A suite is a text file with one test per line, relative to the suite. `#` starts
 | `ide.suite`        | the suites                                                                         |
 | `ide.git`          | git support                                                                        |
 | `ide.browser`      | the preview based on JCEF                                                          |
-| `ide.theme`        | the look of the editor; colors in `theme/FlatLightLaf.properties`                  |
+| `ide.theme`        | the icons and the look; all colors are in `theme/FlatLightLaf.properties`          |
 | `ide.ui`           | the main window                                                                    |
 
 The step mode is implemented by `StepController` and `RunnerProgressListener`; the listener blocks in
