@@ -76,6 +76,7 @@ import org.wetator.ide.runner.IRunnerListener;
 import org.wetator.ide.runner.RunModel;
 import org.wetator.ide.runner.RunModel.Entry;
 import org.wetator.ide.runner.RunModel.Status;
+import org.wetator.ide.runner.RunnerClasspath;
 import org.wetator.ide.runner.RunnerCommand;
 import org.wetator.ide.runner.RunnerMessage;
 import org.wetator.ide.runner.RunnerProcess;
@@ -121,6 +122,7 @@ public final class MainFrame extends JFrame {
   private final JLabel statusLabel = new JLabel(" ");
 
   private final transient Action saveAction;
+  private final transient Action saveAllAction;
   private final transient Action runAction;
   private final transient Action runStepAction;
   private final transient Action runSuiteAction;
@@ -162,7 +164,7 @@ public final class MainFrame extends JFrame {
         save(tmpEditor);
       }
     });
-    final Action tmpSaveAllAction = createAction("Save all", null, "Save all files", KeyEvent.VK_S,
+    saveAllAction = createAction("Save all", IdeIcon.SAVE_ALL, "Save all files", KeyEvent.VK_S,
         tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::saveAll);
     final Action tmpCloseAction = createAction("Close", null, "Close the current file", KeyEvent.VK_W, tmpMenuMask,
         () -> closeEditor(getCurrentEditor()));
@@ -188,7 +190,7 @@ public final class MainFrame extends JFrame {
 
     final Action tmpExitAction = createAction("Exit", null, "Close the application", 0, 0, this::exit);
     final JMenu tmpFileMenu = createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, tmpOpenConfigAction,
-        null, saveAction, tmpSaveAllAction, tmpCloseAction, null, tmpExitAction);
+        null, saveAction, saveAllAction, tmpCloseAction, null, tmpExitAction);
     // below the other open actions
     tmpFileMenu.insert(createRecentMenu(), 4);
     setJMenuBar(createMenuBar(tmpFileMenu,
@@ -319,8 +321,8 @@ public final class MainFrame extends JFrame {
 
     final JToolBar tmpToolBar = new JToolBar();
     tmpToolBar.setFloatable(false);
-    addButtons(tmpToolBar, saveAction, null, runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction,
-        pauseAction, stopAction);
+    addButtons(tmpToolBar, saveAction, saveAllAction, null, runAction, runStepAction, runSuiteAction, null,
+        stepAction, resumeAction, pauseAction, stopAction);
 
     add(tmpToolBar, BorderLayout.PAGE_START);
     add(tmpMainSplit, BorderLayout.CENTER);
@@ -537,7 +539,10 @@ public final class MainFrame extends JFrame {
       tmpEditor.setCatalog(loadCatalog(tmpFile));
       final ScriptEditor tmpNewEditor = tmpEditor;
       tmpEditor.getTextPane().addPropertyChangeListener(TextEditorPane.DIRTY_PROPERTY,
-          anEvent -> updateTitle(tmpNewEditor));
+          anEvent -> {
+            updateTitle(tmpNewEditor);
+            updateActions();
+          });
       editorTabs.addTab(tmpFile.getName(), null, tmpEditor, tmpFile.getPath());
       for (final Entry tmpEntry : runModel.getWorstEntries(tmpFile)) {
         showResult(tmpEditor, tmpEntry);
@@ -643,6 +648,7 @@ public final class MainFrame extends JFrame {
       }
     }
     editorTabs.remove(anEditor);
+    updateActions();
     return true;
   }
 
@@ -676,6 +682,17 @@ public final class MainFrame extends JFrame {
     }
     final File tmpConfig = getConfiguration(aConfigStart);
     if (tmpConfig == null) {
+      return;
+    }
+    final String tmpProblem = RunnerClasspath.describeProblem();
+    if (tmpProblem != null) {
+      console.setText("");
+      appendToConsole(tmpProblem);
+      // the important part is at the start
+      console.setCaretPosition(0);
+      bottomTabs.setSelectedIndex(bottomTabs.getTabCount() - 1);
+      JOptionPane.showMessageDialog(this, "There are libraries missing; see the console for the details.", TITLE,
+          JOptionPane.ERROR_MESSAGE);
       return;
     }
 
@@ -816,7 +833,8 @@ public final class MainFrame extends JFrame {
     final ScriptEditor tmpEditor = getCurrentEditor();
     final boolean tmpRunning = runner != null;
     final boolean tmpScript = tmpEditor != null && tmpEditor.isScript();
-    saveAction.setEnabled(tmpEditor != null);
+    saveAction.setEnabled(tmpEditor != null && tmpEditor.isDirty());
+    saveAllAction.setEnabled(getEditors().stream().anyMatch(ScriptEditor::isDirty));
     runAction.setEnabled(!tmpRunning && tmpScript);
     runStepAction.setEnabled(!tmpRunning && tmpScript);
     runSuiteAction.setEnabled(!tmpRunning);

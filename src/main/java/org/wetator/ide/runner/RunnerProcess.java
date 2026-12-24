@@ -64,7 +64,7 @@ public final class RunnerProcess {
     final List<String> tmpArguments = new ArrayList<>();
     tmpArguments.add("-Dfile.encoding=UTF-8");
     tmpArguments.add("-cp");
-    tmpArguments.add(System.getProperty("java.class.path"));
+    tmpArguments.add(RunnerClasspath.get());
     tmpArguments.add(WetatorRunner.class.getName());
     if (aStepModeFlag) {
       tmpArguments.add(WetatorRunner.ARG_STEP);

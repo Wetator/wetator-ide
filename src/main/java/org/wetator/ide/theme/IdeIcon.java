@@ -46,6 +46,8 @@ import org.wetator.ide.suite.TestSuite;
 public enum IdeIcon {
   /** Save. */
   SAVE,
+  /** Save all. */
+  SAVE_ALL,
   /** Run. */
   RUN,
   /** Run in step mode. */
@@ -153,6 +155,10 @@ public enum IdeIcon {
         aPen.paint(new Rectangle2D.Double(7, 13, 10, 8), FILL, GOLD);
         aPen.paint(new Rectangle2D.Double(8, 3, 7, 5), FILL, GOLD);
         break;
+      case SAVE_ALL:
+        disk(aPen, 7, 2);
+        disk(aPen, 2, 7);
+        break;
       case RUN:
         page(aPen, 2, 2);
         play(aPen, 11, 10);
@@ -220,6 +226,12 @@ public enum IdeIcon {
       default:
         break;
     }
+  }
+
+  private static void disk(final Pen aPen, final double anX, final double anY) {
+    aPen.paint(polygon(anX, anY, anX + 11, anY, anX + 15, anY + 4, anX + 15, anY + 15, anX, anY + 15), GOLD_FILL, GOLD);
+    aPen.paint(new Rectangle2D.Double(anX + 3.5, anY + 8.5, 8, 6.5), FILL, GOLD);
+    aPen.paint(new Rectangle2D.Double(anX + 4, anY, 5, 4), FILL, GOLD);
   }
 
   private static void page(final Pen aPen, final double anX, final double anY) {
