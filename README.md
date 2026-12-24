@@ -14,10 +14,8 @@ A small desktop application to edit and run [Wetator](https://www.wetator.org) t
 
 Required: Java 17 or later, Maven 3.9, Eclipse with m2e, and git as part of the PATH.
 
-1. The ide needs the current Wetator snapshot. Install it to the local Maven repository; run this inside of the
-   wetator project:
-
-       mvn install -DskipTests -Dexec.skip -Dgpg.skip
+1. The version of Wetator is defined by `wetator.version` in the `pom.xml`. If you change it, update the versions of the
+   libraries needed by Wetator also (see the comments there).
 
 2. Eclipse: *File > Import > Existing Maven Projects*, select this directory. Start `Wetator IDE.launch`
    (*Run As > Wetator IDE*).
@@ -42,6 +40,7 @@ Open a folder with your tests (*File > Open folder...*); try `samples/wetator_te
 | Ctrl+Shift+F11      | run the suite                                 |
 | F6 / F8 / F7        | next command / resume / pause                 |
 | Ctrl+F2             | stop                                          |
+| F1                  | online documentation                          |
 
 * All files are saved before a run and before commit or pull.
 * The `wetator.config` is searched in the directory of the test (or suite) and then in the parent directories up to the

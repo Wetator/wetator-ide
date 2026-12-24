@@ -50,6 +50,7 @@ import org.apache.logging.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rtextarea.RTextScrollPane;
 import org.wetator.ide.git.GitChange.Kind;
+import org.wetator.ide.theme.ContextMenus;
 import org.wetator.ide.theme.EditorTheme;
 
 /**
@@ -122,6 +123,7 @@ public final class GitPanel extends JPanel {
 
     messageArea.setLineWrap(true);
     messageArea.setWrapStyleWord(true);
+    ContextMenus.install(messageArea);
     final JPanel tmpCommitButtons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
     addAction(tmpCommitButtons, "Commit", "Commit the checked files", () -> commit(false));
     addAction(tmpCommitButtons, "Commit and push", "Commit the checked files and push", () -> commit(true));

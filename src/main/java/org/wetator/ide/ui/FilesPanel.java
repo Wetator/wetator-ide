@@ -237,21 +237,10 @@ public final class FilesPanel extends JPanel {
       final String tmpText = tmpFile instanceof File ? ((File) tmpFile).getName() : "";
       super.getTreeCellRendererComponent(aTree, tmpText, aSelected, anExpanded, aLeaf, aRow, aFocus);
       if (tmpFile instanceof File) {
-        setIcon(getFileIcon((File) tmpFile, !aLeaf).getSmall());
+        setIcon((aLeaf ? IdeIcon.forFile((File) tmpFile) : IdeIcon.FOLDER).getSmall());
         setIconTextGap(6);
       }
       return this;
-    }
-
-    private static IdeIcon getFileIcon(final File aFile, final boolean aFolderFlag) {
-      if (aFolderFlag) {
-        return IdeIcon.FOLDER;
-      }
-      if (ConfigurationLocator.isConfiguration(aFile)) {
-        return IdeIcon.CONFIGURATION;
-      }
-      return aFile.getName().toLowerCase(Locale.ROOT).endsWith(TestSuite.FILE_EXTENSION) ? IdeIcon.SUITE
-          : IdeIcon.SCRIPT;
     }
   }
 }

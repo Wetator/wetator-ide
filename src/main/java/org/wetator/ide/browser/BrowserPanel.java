@@ -185,6 +185,14 @@ public final class BrowserPanel extends JPanel {
     }
   }
 
+  /**
+   * @return the version of Chromium or null if the browser component is not running
+   */
+  public String getChromiumVersion() {
+    final CefApp.CefVersion tmpVersion = cefApp == null ? null : cefApp.getVersion();
+    return tmpVersion == null ? null : tmpVersion.getChromeVersion();
+  }
+
   private void openExternal() {
     if (location != null) {
       openExternal(location.getFile());

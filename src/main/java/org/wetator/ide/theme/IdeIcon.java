@@ -28,10 +28,14 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
+import java.io.File;
+import java.util.Locale;
 
 import javax.swing.Icon;
 
+import org.wetator.ide.language.ConfigurationLocator;
 import org.wetator.ide.runner.RunModel.Status;
+import org.wetator.ide.suite.TestSuite;
 
 /**
  * The icons of the application. They are painted; so they are sharp for all screen resolutions. All the coordinates are
@@ -129,6 +133,17 @@ public enum IdeIcon {
       default:
         return null;
     }
+  }
+
+  /**
+   * @param aFile the file
+   * @return the icon for this type of file
+   */
+  public static IdeIcon forFile(final File aFile) {
+    if (ConfigurationLocator.isConfiguration(aFile)) {
+      return CONFIGURATION;
+    }
+    return aFile.getName().toLowerCase(Locale.ROOT).endsWith(TestSuite.FILE_EXTENSION) ? SUITE : SCRIPT;
   }
 
   private void paint(final Pen aPen) {

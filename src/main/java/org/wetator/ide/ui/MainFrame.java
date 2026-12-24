@@ -17,6 +17,7 @@
 package org.wetator.ide.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
@@ -28,12 +29,14 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.prefs.Preferences;
 
 import javax.swing.AbstractAction;
@@ -45,6 +48,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -54,8 +58,11 @@ import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.event.MenuEvent;
+import javax.swing.event.MenuListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
@@ -75,6 +82,7 @@ import org.wetator.ide.runner.RunnerProcess;
 import org.wetator.ide.suite.SuitePanel;
 import org.wetator.ide.suite.TestSuite;
 import org.wetator.ide.theme.AppIcon;
+import org.wetator.ide.theme.ContextMenus;
 import org.wetator.ide.theme.EditorTheme;
 import org.wetator.ide.theme.IdeIcon;
 
@@ -89,11 +97,17 @@ public final class MainFrame extends JFrame {
   private static final Logger LOG = LogManager.getLogger(MainFrame.class);
 
   private static final String TITLE = "Wetator IDE";
+  private static final String WEBSITE_URL = "https://www.wetator.org/";
+  private static final String ISSUES_URL = "https://github.com/Wetator/wetator-ide/issues";
   private static final String PREFERENCE_FOLDER = "folder";
   private static final String PREFERENCE_BOUNDS = "bounds";
+  private static final int MAX_PATH_LENGTH = 60;
   private static final int MAX_CONSOLE_LENGTH = 1_000_000;
 
   private final transient Preferences preferences = Preferences.userNodeForPackage(MainFrame.class);
+
+  private final transient RecentFiles recentFiles = new RecentFiles(preferences, "file");
+  private final transient RecentFiles recentFolders = new RecentFiles(preferences, "folder");
 
   private final JTabbedPane editorTabs = new JTabbedPane();
   private final JTabbedPane leftTabs = new JTabbedPane();
@@ -128,8 +142,8 @@ public final class MainFrame extends JFrame {
     setIconImages(AppIcon.createImages());
     final int tmpMenuMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
 
-    filesPanel = new FilesPanel(this::openFile, this::addToSuite);
-    suitePanel = new SuitePanel(this::runSuite, this::openFile);
+    filesPanel = new FilesPanel(this::openByUser, this::addToSuite);
+    suitePanel = new SuitePanel(this::runSuite, this::openByUser);
     browserPanel = new BrowserPanel();
     resultsPanel = new ResultsPanel(this::showEntry, this::openReport);
     gitPanel = new GitPanel(this::saveAll, this::filesChanged, this::appendToConsole);
@@ -173,11 +187,14 @@ public final class MainFrame extends JFrame {
     });
 
     final Action tmpExitAction = createAction("Exit", null, "Close the application", 0, 0, this::exit);
-    setJMenuBar(createMenuBar(
-        createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, tmpOpenConfigAction, null, saveAction,
-            tmpSaveAllAction, tmpCloseAction, null, tmpExitAction),
+    final JMenu tmpFileMenu = createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, tmpOpenConfigAction,
+        null, saveAction, tmpSaveAllAction, tmpCloseAction, null, tmpExitAction);
+    // below the other open actions
+    tmpFileMenu.insert(createRecentMenu(), 4);
+    setJMenuBar(createMenuBar(tmpFileMenu,
         createMenu("Run", runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction, pauseAction,
-            stopAction)));
+            stopAction),
+        createHelpMenu()));
     createContent();
     updateActions();
     registerRunKeys(runAction, runStepAction, runSuiteAction, stepAction, resumeAction, pauseAction, stopAction);
@@ -192,6 +209,80 @@ public final class MainFrame extends JFrame {
     restoreBounds();
   }
 
+  private JMenu createRecentMenu() {
+    final JMenu tmpMenu = new JMenu("Open recent");
+    // always show the current state
+    tmpMenu.addMenuListener(new MenuListener() {
+      @Override
+      public void menuSelected(final MenuEvent anEvent) {
+        tmpMenu.removeAll();
+        addRecent(tmpMenu, recentFiles.getExisting(), MainFrame.this::openByUser);
+        addRecent(tmpMenu, recentFolders.getExisting(), MainFrame.this::openFolder);
+        final JMenuItem tmpClear = new JMenuItem(tmpMenu.getItemCount() == 0 ? "No files" : "Clear list");
+        tmpClear.setEnabled(tmpMenu.getItemCount() > 0);
+        tmpClear.addActionListener(aClearEvent -> {
+          recentFiles.clear();
+          recentFolders.clear();
+        });
+        tmpMenu.add(tmpClear);
+      }
+
+      @Override
+      public void menuDeselected(final MenuEvent anEvent) {
+        // nothing to do
+      }
+
+      @Override
+      public void menuCanceled(final MenuEvent anEvent) {
+        // nothing to do
+      }
+    });
+    return tmpMenu;
+  }
+
+  private static void addRecent(final JMenu aMenu, final List<File> aFiles, final Consumer<File> anOpenAction) {
+    for (final File tmpFile : aFiles) {
+      final String tmpDirectory = tmpFile.getParent() == null ? "" : tmpFile.getParent();
+      final JMenuItem tmpItem = new JMenuItem(
+          tmpFile.getName() + "   (" + StringUtils.abbreviateMiddle(tmpDirectory, "...", MAX_PATH_LENGTH) + ")",
+          (tmpFile.isDirectory() ? IdeIcon.FOLDER : IdeIcon.forFile(tmpFile)).getSmall());
+      tmpItem.setToolTipText(tmpFile.getPath());
+      tmpItem.addActionListener(anEvent -> anOpenAction.accept(tmpFile));
+      aMenu.add(tmpItem);
+    }
+    if (!aFiles.isEmpty()) {
+      aMenu.addSeparator();
+    }
+  }
+
+  private JMenu createHelpMenu() {
+    final Action tmpWebsiteAction = createAction("Wetator website", null, "Open the Wetator website", 0, 0,
+        () -> openUrl(WEBSITE_URL));
+    final Action tmpDocumentationAction = createAction("Online documentation", null,
+        "Open the documentation of Wetator", KeyEvent.VK_F1, 0, () -> openUrl(WEBSITE_URL + "documentation/"));
+    final Action tmpSupportAction = createAction("Contact support", null, "Open the support page", 0, 0,
+        () -> openUrl(WEBSITE_URL + "support/"));
+    final Action tmpIssueAction = createAction("Report a problem with the IDE", null,
+        "Open the issues of the Wetator IDE", 0, 0, () -> openUrl(ISSUES_URL));
+    final Action tmpLicenseAction = createAction("License", null, "Open the license page", 0, 0,
+        () -> openUrl(WEBSITE_URL + "about/license/"));
+    final Action tmpAboutAction = createAction("About Wetator IDE", null, "Show the version information", 0, 0,
+        () -> new AboutDialog(this, browserPanel.getChromiumVersion()).setVisible(true));
+    return createMenu("Help", tmpWebsiteAction, tmpDocumentationAction, tmpSupportAction, null, tmpIssueAction, null,
+        tmpLicenseAction, tmpAboutAction);
+  }
+
+  private void openUrl(final String anUrl) {
+    try {
+      Desktop.getDesktop().browse(URI.create(anUrl));
+    } catch (final IOException | UnsupportedOperationException e) {
+      LOG.warn("Can't open '" + anUrl + "'.", e);
+      // allow to copy the url at least
+      JOptionPane.showInputDialog(this, "The browser can't be started. Please open this page:", TITLE,
+          JOptionPane.INFORMATION_MESSAGE, null, null, anUrl);
+    }
+  }
+
   private void createContent() {
     editorTabs.putClientProperty("JTabbedPane.tabClosable", Boolean.TRUE);
     editorTabs.putClientProperty("JTabbedPane.tabCloseCallback",
@@ -202,6 +293,7 @@ public final class MainFrame extends JFrame {
 
     console.setEditable(false);
     console.setFont(EditorTheme.getFont());
+    ContextMenus.install(console);
     leftTabs.addTab("Files", filesPanel);
     leftTabs.addTab("Suite", suitePanel);
     bottomTabs.addTab("Results", resultsPanel);
@@ -340,6 +432,7 @@ public final class MainFrame extends JFrame {
   private void openFolder(final File aFolder) {
     folder = aFolder.getAbsoluteFile();
     preferences.put(PREFERENCE_FOLDER, folder.getPath());
+    recentFolders.add(folder);
     setTitle(folder.getName() + " - " + TITLE);
     filesPanel.setFolder(folder);
     suitePanel.setFolder(folder);
@@ -360,7 +453,7 @@ public final class MainFrame extends JFrame {
     tmpChooser.setFileFilter(new FileNameExtensionFilter("Wetator tests, suites and configurations", "wett", "wetsuite",
         "config", "variables"));
     if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-      openFile(tmpChooser.getSelectedFile());
+      openByUser(tmpChooser.getSelectedFile());
     }
   }
 
@@ -374,7 +467,7 @@ public final class MainFrame extends JFrame {
         : tmpEditor.getFile();
     final File tmpConfig = getConfiguration(tmpStart);
     if (tmpConfig != null) {
-      openFile(tmpConfig);
+      openByUser(tmpConfig);
     }
   }
 
@@ -392,7 +485,7 @@ public final class MainFrame extends JFrame {
       if (tmpFile.createNewFile()) {
         filesPanel.refresh();
       }
-      openFile(tmpFile);
+      openByUser(tmpFile);
     } catch (final IOException e) {
       showError("Can't create '" + tmpFile + "'.", e);
     }
@@ -403,6 +496,16 @@ public final class MainFrame extends JFrame {
     final JFileChooser tmpChooser = new JFileChooser(tmpEditor == null ? folder : tmpEditor.getFile().getParentFile());
     tmpChooser.setFileFilter(new FileNameExtensionFilter("Wetator tests (*.wett)", "wett"));
     return tmpChooser;
+  }
+
+  /**
+   * In contrast to the files opened during a run these are the ones the user likes to see again.
+   */
+  private void openByUser(final File aFile) {
+    openFile(aFile);
+    if (aFile.isFile()) {
+      recentFiles.add(aFile);
+    }
   }
 
   /**

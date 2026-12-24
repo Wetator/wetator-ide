@@ -53,6 +53,7 @@ public final class SuitePanel extends JPanel {
   private final EntryTableModel tableModel;
   private final JLabel title;
   private final JButton runButton;
+  private final transient Consumer<File> openAction;
   private transient TestSuite suite = new TestSuite();
   private File file;
   private File folder;
@@ -62,10 +63,11 @@ public final class SuitePanel extends JPanel {
    * The constructor.
    *
    * @param aRunAction called to run the suite
-   * @param anOpenAction called to open a test file
+   * @param anOpenAction called to open a test or a suite
    */
   public SuitePanel(final Runnable aRunAction, final Consumer<File> anOpenAction) {
     super(new BorderLayout());
+    openAction = anOpenAction;
 
     title = new JLabel();
     title.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 4));
@@ -176,7 +178,8 @@ public final class SuitePanel extends JPanel {
   private void open() {
     final JFileChooser tmpChooser = createSuiteChooser();
     if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-      open(tmpChooser.getSelectedFile());
+      // this ends up in open(File)
+      openAction.accept(tmpChooser.getSelectedFile());
     }
   }
 

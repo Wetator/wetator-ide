@@ -33,6 +33,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 
 import org.wetator.ide.runner.RunModel;
 import org.wetator.ide.runner.RunModel.Entry;
+import org.wetator.ide.theme.ContextMenus;
 import org.wetator.ide.theme.IdeIcon;
 
 /**
@@ -66,6 +67,7 @@ public final class ResultsPanel extends JPanel {
     table = new JTable(tableModel);
     table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     table.setDefaultRenderer(Object.class, new EntryRenderer());
+    ContextMenus.install(table);
     for (int i = 0; i < COLUMN_WIDTHS.length; i++) {
       table.getColumnModel().getColumn(i).setPreferredWidth(COLUMN_WIDTHS[i]);
     }

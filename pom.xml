@@ -57,6 +57,15 @@
         <commons-text.version>1.15.0</commons-text.version>
         <log4j.version>2.26.1</log4j.version>
 
+        <!-- needed by wetator; keep this in sync with the pom of the wetator version -->
+        <htmlunit.version>5.2.0</htmlunit.version>
+        <automaton.version>1.12-4</automaton.version>
+        <commons-io.version>2.22.0</commons-io.version>
+        <txtmark.version>0.13</txtmark.version>
+        <pdfbox.version>3.0.7</pdfbox.version>
+        <poi.version>5.5.1</poi.version>
+        <xsom.version>20140925</xsom.version>
+
         <!-- test dependencies -->
         <junit.version>4.13.2</junit.version>
 
@@ -114,6 +123,60 @@
             <version>${log4j.version}</version>
         </dependency>
 
+        <!-- The published pom of wetator (e.g. 5.2.0) contains no dependencies because the shade plugin replaces it with
+             the reduced one. Therefore everything needed to run the engine has to be listed here. This can be removed if
+             wetator is built with createDependencyReducedPom=false. -->
+        <dependency>
+            <groupId>org.htmlunit</groupId>
+            <artifactId>htmlunit</artifactId>
+            <version>${htmlunit.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>dk.brics</groupId>
+            <artifactId>automaton</artifactId>
+            <version>${automaton.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.rjeschke</groupId>
+            <artifactId>txtmark</artifactId>
+            <version>${txtmark.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>${commons-io.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+            <version>${log4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-jcl</artifactId>
+            <version>${log4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-scratchpad</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.sun.xsom</groupId>
+            <artifactId>xsom</artifactId>
+            <version>${xsom.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
@@ -123,6 +186,16 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- the eclipse plugin does not support different settings for the same directory -->
+            <resource>
+                <directory>src/main/resources-filtered</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
             <!-- mvn compile exec:exec -->
             <plugin>
