@@ -17,25 +17,35 @@
 package org.wetator.ide.browser;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.GridBagLayout;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.prefs.Preferences;
 
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JToggleButton;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -43,10 +53,14 @@ import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
+import org.cef.callback.CefContextMenuParams;
+import org.cef.callback.CefMenuModel;
+import org.cef.handler.CefContextMenuHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
 import org.cef.network.CefRequest;
+import org.cef.network.CefRequest.TransitionType;
 
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.EnumProgress;
@@ -77,6 +91,12 @@ public final class BrowserPanel extends JPanel {
   private final String highlightScript;
 
   private final transient NoFocusHandler focusHandler = new NoFocusHandler();
+  private final transient Preferences preferences = Preferences.userNodeForPackage(BrowserPanel.class);
+  /** The page in the original size is too large for the space beside of the editor. */
+  private final transient ZoomSetting pageZoom = new ZoomSetting(preferences, "page", 60);
+  private final transient ZoomSetting reportZoom = new ZoomSetting(preferences, "report", 100);
+  /** Used by the threads of the browser also. */
+  private transient volatile double zoomLevel = pageZoom.getLevel();
   private transient CefApp cefApp;
   private transient CefClient client;
   private transient CefBrowser browser;
@@ -118,6 +138,22 @@ public final class BrowserPanel extends JPanel {
     tmpHeader.add(title, BorderLayout.PAGE_END);
     tmpHeader.add(openButton, BorderLayout.LINE_END);
     add(tmpHeader, BorderLayout.PAGE_START);
+
+    final MouseAdapter tmpMenuListener = new MouseAdapter() {
+      @Override
+      public void mousePressed(final MouseEvent anEvent) {
+        mouseReleased(anEvent);
+      }
+
+      @Override
+      public void mouseReleased(final MouseEvent anEvent) {
+        if (anEvent.isPopupTrigger()) {
+          showMenu(anEvent.getComponent(), anEvent.getX(), anEvent.getY(), "");
+        }
+      }
+    };
+    tmpHeader.addMouseListener(tmpMenuListener);
+    title.addMouseListener(tmpMenuListener);
 
     info = new JLabel("", SwingConstants.CENTER);
     infoPanel = new JPanel(new GridBagLayout());
@@ -166,10 +202,32 @@ public final class BrowserPanel extends JPanel {
     client.addFocusHandler(focusHandler);
     client.addLoadHandler(new CefLoadHandlerAdapter() {
       @Override
+      public void onLoadStart(final CefBrowser aBrowser, final CefFrame aFrame, final TransitionType aTransitionType) {
+        // Chromium stores the zoom per host; the setting done before might be the one for the previous page
+        if (aFrame.isMain()) {
+          aBrowser.setZoomLevel(zoomLevel);
+        }
+      }
+
+      @Override
       public void onLoadEnd(final CefBrowser aBrowser, final CefFrame aFrame, final int aStatusCode) {
         if (aFrame.isMain()) {
           aFrame.executeJavaScript(highlightScript, HIGHLIGHT_SCRIPT, 0);
         }
+      }
+    });
+    client.addContextMenuHandler(new CefContextMenuHandlerAdapter() {
+      @Override
+      public void onBeforeContextMenu(final CefBrowser aBrowser, final CefFrame aFrame,
+          final CefContextMenuParams aParams, final CefMenuModel aModel) {
+        // Without entries the browser shows no menu. This one needs the focus and most of the entries (e.g. back or
+        // reload) are not useful here.
+        aModel.clear();
+        // the parameters are only valid during this call
+        final int tmpX = aParams.getXCoord();
+        final int tmpY = aParams.getYCoord();
+        final String tmpSelection = aParams.getSelectionText();
+        SwingUtilities.invokeLater(() -> showMenu(aBrowser.getUIComponent(), tmpX, tmpY, tmpSelection));
       }
     });
     // this is only a picture of the page; don't leave it (but allow to jump inside of the report)
@@ -199,6 +257,49 @@ public final class BrowserPanel extends JPanel {
     add(browser.getUIComponent(), BorderLayout.CENTER);
     revalidate();
     repaint();
+  }
+
+  private void showMenu(final Component aComponent, final int anX, final int anY, final String aSelection) {
+    if (!aComponent.isShowing()) {
+      return;
+    }
+    final JPopupMenu tmpMenu = new JPopupMenu();
+    final ZoomSetting tmpZoom = getZoom();
+    for (final int tmpPercent : ZoomSetting.PERCENTS) {
+      final JMenuItem tmpItem = new JRadioButtonMenuItem("Zoom " + tmpPercent + "%",
+          tmpPercent == tmpZoom.getPercent());
+      tmpItem.addActionListener(anEvent -> {
+        tmpZoom.setPercent(tmpPercent);
+        updateZoom();
+      });
+      tmpMenu.add(tmpItem);
+    }
+    tmpMenu.addSeparator();
+
+    final JMenuItem tmpCopy = new JMenuItem("Copy");
+    tmpCopy.setEnabled(!StringUtils.isEmpty(aSelection));
+    tmpCopy.addActionListener(
+        anEvent -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(aSelection), null));
+    tmpMenu.add(tmpCopy);
+    final JMenuItem tmpOpen = new JMenuItem(openButton.getText());
+    tmpOpen.setEnabled(openButton.isEnabled());
+    tmpOpen.addActionListener(anEvent -> openExternal());
+    tmpMenu.add(tmpOpen);
+    tmpMenu.show(aComponent, anX, anY);
+  }
+
+  /**
+   * The report is made for reading; therefore it has a zoom of its own.
+   */
+  private ZoomSetting getZoom() {
+    return reportButton.isSelected() ? reportZoom : pageZoom;
+  }
+
+  private void updateZoom() {
+    zoomLevel = getZoom().getLevel();
+    if (browser != null) {
+      browser.setZoomLevel(zoomLevel);
+    }
   }
 
   private boolean isReport(final PageLocation aLocation) {
@@ -270,6 +371,7 @@ public final class BrowserPanel extends JPanel {
 
     // before loading; the browser uses other threads
     visibleReport = aButton == reportButton ? report : null;
+    updateZoom();
     if (Objects.equals(tmpLocation, location)) {
       return;
     }

@@ -121,7 +121,11 @@ final class NoFocusHandler extends CefFocusHandlerAdapter {
 
   @Override
   public void onGotFocus(final CefBrowser aBrowser) {
-    SwingUtilities.invokeLater(this::restoreFocus);
+    SwingUtilities.invokeLater(() -> {
+      // swing is not aware of a click into the page; an open menu would stay
+      MenuSelectionManager.defaultManager().clearSelectedPath();
+      restoreFocus();
+    });
   }
 
   private void mousePressed(final AWTEvent anEvent) {
