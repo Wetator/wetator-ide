@@ -43,7 +43,7 @@ public final class ConfigurationLocator {
   /**
    * Looks for the configuration in the directory of the file and in all the parents up to the root.
    *
-   * @param aFile the script or suite
+   * @param aFile the script
    * @param aRoot the last directory to look at; if null or not a parent of the file only the directory of the file is
    *        checked
    * @return the configuration file or null if nothing found

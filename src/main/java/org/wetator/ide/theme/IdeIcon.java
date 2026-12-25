@@ -29,13 +29,12 @@ import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.io.File;
-import java.util.Locale;
 
 import javax.swing.Icon;
 
 import org.wetator.ide.language.ConfigurationLocator;
+import org.wetator.ide.language.ProjectFiles;
 import org.wetator.ide.runner.RunModel.Status;
-import org.wetator.ide.suite.TestSuite;
 
 /**
  * The icons of the application. They are painted; so they are sharp for all screen resolutions. All the coordinates are
@@ -52,8 +51,8 @@ public enum IdeIcon {
   RUN,
   /** Run in step mode. */
   RUN_STEP,
-  /** Run a suite. */
-  RUN_SUITE,
+  /** Run many files. */
+  RUN_SELECTED,
   /** Execute the next command. */
   STEP,
   /** Continue. */
@@ -66,8 +65,8 @@ public enum IdeIcon {
   FOLDER,
   /** A test. */
   SCRIPT,
-  /** A suite. */
-  SUITE,
+  /** All the other files. */
+  FILE,
   /** A configuration. */
   CONFIGURATION,
   /** Successful. */
@@ -95,6 +94,10 @@ public enum IdeIcon {
   private static final Color RED = getColor("red", 0xD13B2F);
   private static final Color GOLD = getColor("gold", 0xE8A317);
   private static final Color GOLD_FILL = getColor("goldFill", 0xF9D58A);
+  // the ones from the report
+  private static final Color OK_COLOR = getColor("ok", 0xABCA50);
+  private static final Color FAILED_COLOR = getColor("failed", 0x00749C);
+  private static final Color ERROR_COLOR = getColor("error", 0xE65212);
   private static final Color DISABLED = getColor("disabled", 0xB9B9B9);
 
   private final Icon small = new SizedIcon(this, SMALL_SIZE);
@@ -149,7 +152,7 @@ public enum IdeIcon {
     if (ConfigurationLocator.isConfiguration(aFile)) {
       return CONFIGURATION;
     }
-    return aFile.getName().toLowerCase(Locale.ROOT).endsWith(TestSuite.FILE_EXTENSION) ? SUITE : SCRIPT;
+    return ProjectFiles.isTest(aFile) ? SCRIPT : FILE;
   }
 
   private void paint(final Pen aPen) {
@@ -172,7 +175,7 @@ public enum IdeIcon {
         play(aPen, 8, 10);
         aPen.fill(new Rectangle2D.Double(20, 10, 3, 12), GREEN);
         break;
-      case RUN_SUITE:
+      case RUN_SELECTED:
         page(aPen, 6, 1);
         page(aPen, 1, 5);
         play(aPen, 12, 11);
@@ -200,10 +203,8 @@ public enum IdeIcon {
         aPen.paint(sheet(4, 2, 16, 20), FILL, OUTLINE);
         lines(aPen, 7.5, BLUE, 8, 12.5, 17);
         break;
-      case SUITE:
-        aPen.paint(sheet(8, 1.5, 13, 16), FILL, OUTLINE);
-        aPen.paint(sheet(3, 6, 13, 16), FILL, OUTLINE);
-        lines(aPen, 6, GREEN, 12, 17);
+      case FILE:
+        aPen.paint(sheet(4, 2, 16, 20), FILL, OUTLINE);
         break;
       case CONFIGURATION:
         for (int i = 0; i < 3; i++) {
@@ -213,13 +214,13 @@ public enum IdeIcon {
         }
         break;
       case OK:
-        aPen.draw(polyline(4, 12.5, 9.5, 18, 20, 6), GREEN, 3f);
+        aPen.drawRound(polyline(5, 12.5, 9.5, 17, 19, 7.5), OK_COLOR, 5f);
         break;
       case FAILED:
-        cross(aPen, GOLD);
+        cross(aPen, FAILED_COLOR);
         break;
       case ERROR:
-        cross(aPen, RED);
+        cross(aPen, ERROR_COLOR);
         break;
       case IGNORED:
         aPen.draw(new Line2D.Double(5, 12, 19, 12), OUTLINE, 2.6f);
@@ -228,12 +229,14 @@ public enum IdeIcon {
         aPen.fill(polygon(6, 4, 20, 12, 6, 20), GOLD);
         break;
       case PAGE_BEFORE:
-        aPen.paint(new Rectangle2D.Double(2, 4, 20, 16), FILL, OUTLINE);
-        aPen.fill(polygon(16, 7, 16, 17, 7, 12), BLUE);
+        aPen.paint(sheet(4, 2, 16, 20), FILL, OUTLINE);
+        // the used control is marked
+        aPen.draw(new Rectangle2D.Double(7.5, 8.5, 9, 4), ERROR_COLOR, 2f);
+        lines(aPen, 7, OUTLINE, 16, 19);
         break;
       case PAGE_AFTER:
-        aPen.paint(new Rectangle2D.Double(2, 4, 20, 16), FILL, OUTLINE);
-        aPen.fill(polygon(8, 7, 17, 12, 8, 17), BLUE);
+        aPen.paint(sheet(4, 2, 16, 20), FILL, OUTLINE);
+        lines(aPen, 7.5, OUTLINE, 9.5, 13, 16.5);
         break;
       default:
         break;
@@ -255,8 +258,8 @@ public enum IdeIcon {
   }
 
   private static void cross(final Pen aPen, final Color aColor) {
-    aPen.draw(new Line2D.Double(6, 6, 18, 18), aColor, 3f);
-    aPen.draw(new Line2D.Double(18, 6, 6, 18), aColor, 3f);
+    aPen.drawRound(new Line2D.Double(6.5, 6.5, 17.5, 17.5), aColor, 5f);
+    aPen.drawRound(new Line2D.Double(17.5, 6.5, 6.5, 17.5), aColor, 5f);
   }
 
   private static void lines(final Pen aPen, final double anX, final Color aColor, final double... anYs) {
@@ -307,8 +310,16 @@ public enum IdeIcon {
     }
 
     private void draw(final Shape aShape, final Color aColor, final float aWidth) {
+      draw(aShape, aColor, new BasicStroke(aWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+    }
+
+    private void drawRound(final Shape aShape, final Color aColor, final float aWidth) {
+      draw(aShape, aColor, new BasicStroke(aWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_MITER));
+    }
+
+    private void draw(final Shape aShape, final Color aColor, final BasicStroke aStroke) {
       graphics.setColor(enabled ? aColor : DISABLED);
-      graphics.setStroke(new BasicStroke(aWidth, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+      graphics.setStroke(aStroke);
       graphics.draw(aShape);
     }
 

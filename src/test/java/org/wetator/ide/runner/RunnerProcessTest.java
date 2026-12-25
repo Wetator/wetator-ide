@@ -154,7 +154,7 @@ public class RunnerProcessTest {
 
   @Test
   public void pageBefore() throws Exception {
-    final File tmpTest = createTest("a.wett", "open-url || /", "click-on || Greet");
+    final File tmpTest = createTest("a.wett", "open-url || /", "click-on || Greet", "assert-content || Wrong");
     start(false, tmpTest);
     waitFor(Type.RUN_END);
 
@@ -165,7 +165,14 @@ public class RunnerProcessTest {
     Assert.assertEquals(model.getWorstEntry(tmpTest, 1).getPage().getFile(), tmpClick.getPageBefore().getFile());
     Assert.assertTrue(tmpClick.getPageBefore().toUrl().contains("?highlight="));
     Assert.assertNotEquals(tmpClick.getPageBefore().getFile(), tmpClick.getPage().getFile());
-    Assert.assertNull(model.getWorstEntry(tmpTest, 3));
+    Assert.assertFalse(model.getWorstEntry(tmpTest, 1).hasUsedControl());
+    Assert.assertTrue(tmpClick.hasUsedControl());
+    // the engine saves the page again
+    final Entry tmpAssert = model.getWorstEntry(tmpTest, 3);
+    Assert.assertEquals(Status.FAILED, tmpAssert.getStatus());
+    Assert.assertNotNull(tmpAssert.getPage());
+    Assert.assertFalse(tmpAssert.hasUsedControl());
+    Assert.assertNull(model.getWorstEntry(tmpTest, 4));
   }
 
   @Test

@@ -28,14 +28,17 @@ import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.prefs.Preferences;
@@ -73,6 +76,7 @@ import org.wetator.ide.editor.ScriptEditor;
 import org.wetator.ide.git.GitPanel;
 import org.wetator.ide.language.CommandCatalog;
 import org.wetator.ide.language.ConfigurationLocator;
+import org.wetator.ide.language.ProjectFiles;
 import org.wetator.ide.language.WettParser;
 import org.wetator.ide.runner.IRunnerListener;
 import org.wetator.ide.runner.RunModel;
@@ -82,8 +86,6 @@ import org.wetator.ide.runner.RunnerClasspath;
 import org.wetator.ide.runner.RunnerCommand;
 import org.wetator.ide.runner.RunnerMessage;
 import org.wetator.ide.runner.RunnerProcess;
-import org.wetator.ide.suite.SuitePanel;
-import org.wetator.ide.suite.TestSuite;
 import org.wetator.ide.theme.AppIcon;
 import org.wetator.ide.theme.ContextMenus;
 import org.wetator.ide.theme.EditorTheme;
@@ -106,6 +108,8 @@ public final class MainFrame extends JFrame {
   private static final String PREFERENCE_BOUNDS = "bounds";
   private static final int MAX_PATH_LENGTH = 60;
   private static final int MAX_CONSOLE_LENGTH = 1_000_000;
+  private static final int MAX_TEXT_LENGTH = 5_000_000;
+  private static final int TEXT_CHECK_LENGTH = 8192;
 
   private final transient Preferences preferences = Preferences.userNodeForPackage(MainFrame.class);
 
@@ -115,8 +119,8 @@ public final class MainFrame extends JFrame {
   private final JTabbedPane editorTabs = new JTabbedPane();
   private final JTabbedPane leftTabs = new JTabbedPane();
   private final JTabbedPane bottomTabs = new JTabbedPane();
+  private final FilesPanel testsPanel;
   private final FilesPanel filesPanel;
-  private final SuitePanel suitePanel;
   private final BrowserPanel browserPanel;
   private final ResultsPanel resultsPanel;
   private final GitPanel gitPanel;
@@ -132,7 +136,7 @@ public final class MainFrame extends JFrame {
   private final transient Action saveAllAction;
   private final transient Action runAction;
   private final transient Action runStepAction;
-  private final transient Action runSuiteAction;
+  private final transient Action runSelectedAction;
   private final transient Action stepAction;
   private final transient Action resumeAction;
   private final transient Action pauseAction;
@@ -158,8 +162,6 @@ public final class MainFrame extends JFrame {
     setIconImages(AppIcon.createImages());
     final int tmpMenuMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
 
-    filesPanel = new FilesPanel(this::openByUser, this::addToSuite);
-    suitePanel = new SuitePanel(this::runSuite, this::openByUser);
     browserPanel = new BrowserPanel();
     resultsPanel = new ResultsPanel(this::showEntry, this::showReport, this::openReport);
     gitPanel = new GitPanel(this::saveAll, this::filesChanged, this::appendToConsole);
@@ -190,8 +192,11 @@ public final class MainFrame extends JFrame {
         () -> runCurrentFile(false));
     runStepAction = createAction("Run steps", IdeIcon.RUN_STEP,
         "Run the current file and wait before every command", KeyEvent.VK_F11, 0, () -> runCurrentFile(true));
-    runSuiteAction = createAction("Run suite", IdeIcon.RUN_SUITE, "Run all the checked files of the suite",
-        KeyEvent.VK_F11, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::runSuite);
+    runSelectedAction = createAction("Run selected", IdeIcon.RUN_SELECTED,
+        "Run all the tests selected on the left; for a folder all tests inside",
+        KeyEvent.VK_F11, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::runSelected);
+    testsPanel = createFilesPanel(true);
+    filesPanel = createFilesPanel(false);
     stepAction = createAction("Step", IdeIcon.STEP, "Execute the next command", KeyEvent.VK_F6, 0,
         () -> sendCommand(RunnerCommand.STEP));
     resumeAction = createAction("Resume", IdeIcon.RESUME, "Continue without waiting", KeyEvent.VK_F8, 0,
@@ -215,12 +220,12 @@ public final class MainFrame extends JFrame {
     // below the other open actions
     tmpFileMenu.insert(createRecentMenu(), 6);
     setJMenuBar(createMenuBar(tmpFileMenu,
-        createMenu("Run", runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction, pauseAction,
+        createMenu("Run", runAction, runStepAction, runSelectedAction, null, stepAction, resumeAction, pauseAction,
             stopAction, null, showReportAction, openReportAction),
         createHelpMenu()));
     createContent();
     updateActions();
-    registerRunKeys(runAction, runStepAction, runSuiteAction, stepAction, resumeAction, pauseAction, stopAction);
+    registerRunKeys(runAction, runStepAction, runSelectedAction, stepAction, resumeAction, pauseAction, stopAction);
 
     setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
     addWindowListener(new WindowAdapter() {
@@ -230,6 +235,11 @@ public final class MainFrame extends JFrame {
       }
     });
     restoreBounds();
+  }
+
+  private FilesPanel createFilesPanel(final boolean aTestsOnlyFlag) {
+    return new FilesPanel(aTestsOnlyFlag, this::openByUser, browserPanel::openExternal, runSelectedAction,
+        this::updateActions);
   }
 
   private JMenu createRecentMenu() {
@@ -321,8 +331,12 @@ public final class MainFrame extends JFrame {
     console.setEditable(false);
     console.setFont(EditorTheme.getFont());
     ContextMenus.install(console);
-    leftTabs.addTab("Files", filesPanel);
-    leftTabs.addTab("Suite", suitePanel);
+    leftTabs.addTab("Tests", null, testsPanel, "The tests and the configurations");
+    leftTabs.addTab("All files", null, filesPanel, "All files of the project");
+    leftTabs.addChangeListener(anEvent -> {
+      refreshFiles();
+      updateActions();
+    });
     bottomTabs.addTab("Results", resultsPanel);
     bottomTabs.addTab("Git changes", gitPanel);
     bottomTabs.addTab("Console", new JScrollPane(console));
@@ -346,7 +360,7 @@ public final class MainFrame extends JFrame {
 
     final JToolBar tmpToolBar = new JToolBar();
     tmpToolBar.setFloatable(false);
-    addButtons(tmpToolBar, saveAction, saveAllAction, null, runAction, runStepAction, runSuiteAction, null,
+    addButtons(tmpToolBar, saveAction, saveAllAction, null, runAction, runStepAction, runSelectedAction, null,
         stepAction, resumeAction, pauseAction, stopAction);
 
     add(tmpToolBar, BorderLayout.PAGE_START);
@@ -495,7 +509,7 @@ public final class MainFrame extends JFrame {
       return true;
     }
     // ask before closing the first one
-    if (!confirmUnsaved() || !suitePanel.confirmUnsaved()) {
+    if (!confirmUnsaved()) {
       return false;
     }
     editorTabs.removeAll();
@@ -509,8 +523,8 @@ public final class MainFrame extends JFrame {
     preferences.put(PREFERENCE_FOLDER, folder.getPath());
     recentFolders.add(folder);
     setTitle(folder.getName() + " - " + TITLE);
+    testsPanel.setFolder(folder);
     filesPanel.setFolder(folder);
-    suitePanel.setFolder(folder);
     gitPanel.setFolder(folder);
     updateActions();
     return true;
@@ -532,8 +546,8 @@ public final class MainFrame extends JFrame {
 
   private void chooseFile() {
     final JFileChooser tmpChooser = createFileChooser();
-    tmpChooser.setFileFilter(new FileNameExtensionFilter("Wetator tests, suites and configurations", "wett", "wetsuite",
-        "config", "variables"));
+    tmpChooser.setFileFilter(new FileNameExtensionFilter("Wetator tests and configurations", "wett", "config",
+        "variables"));
     if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
       openByUser(tmpChooser.getSelectedFile());
     }
@@ -562,7 +576,7 @@ public final class MainFrame extends JFrame {
     try {
       // an already existing file is opened
       if (tmpFile.createNewFile()) {
-        filesPanel.refresh();
+        refreshFiles();
       }
       openByUser(tmpFile);
     } catch (final IOException e) {
@@ -593,18 +607,16 @@ public final class MainFrame extends JFrame {
    * @param aFile the file
    */
   public void openFile(final File aFile) {
-    if (aFile.getName().toLowerCase(Locale.ROOT).endsWith(TestSuite.FILE_EXTENSION)) {
-      suitePanel.open(aFile);
-      leftTabs.setSelectedComponent(suitePanel);
-      return;
-    }
-
     final File tmpFile = aFile.getAbsoluteFile();
     ScriptEditor tmpEditor = findEditor(tmpFile);
     if (tmpEditor == null) {
       if (!tmpFile.isFile()) {
         JOptionPane.showMessageDialog(this, "The file '" + tmpFile + "' does not exist.", TITLE,
             JOptionPane.WARNING_MESSAGE);
+        return;
+      }
+      if (!isEditable(tmpFile)) {
+        browserPanel.openExternal(tmpFile);
         return;
       }
       try {
@@ -641,6 +653,30 @@ public final class MainFrame extends JFrame {
     }
     editorTabs.setSelectedComponent(tmpEditor);
     tmpEditor.getTextPane().requestFocusInWindow();
+  }
+
+  /**
+   * Everything else is opened with the application of the system.
+   */
+  private static boolean isEditable(final File aFile) {
+    if (ProjectFiles.isTest(aFile) || ConfigurationLocator.isConfiguration(aFile)) {
+      return true;
+    }
+    final String tmpName = aFile.getName().toLowerCase(Locale.ROOT);
+    if (tmpName.endsWith(".html") || tmpName.endsWith(".htm") || aFile.length() > MAX_TEXT_LENGTH) {
+      return false;
+    }
+    try (InputStream tmpInput = new FileInputStream(aFile)) {
+      for (final byte tmpByte : tmpInput.readNBytes(TEXT_CHECK_LENGTH)) {
+        if (tmpByte == 0) {
+          return false;
+        }
+      }
+      return true;
+    } catch (final IOException e) {
+      // the editor informs about the problem
+      return true;
+    }
   }
 
   private CommandCatalog loadCatalog(final File aFile) {
@@ -695,6 +731,8 @@ public final class MainFrame extends JFrame {
       anEditor.save();
       if (anEditor.isConfiguration()) {
         updateCatalogs();
+        // the output directory might be a different one
+        refreshFiles();
       }
       if (bottomTabs.getSelectedComponent() == gitPanel) {
         gitPanel.refresh();
@@ -723,7 +761,7 @@ public final class MainFrame extends JFrame {
         showError("Can't read '" + tmpEditor.getFile() + "'.", e);
       }
     }
-    filesPanel.refresh();
+    refreshFiles();
     updateCatalogs();
   }
 
@@ -756,9 +794,12 @@ public final class MainFrame extends JFrame {
     }
   }
 
-  private void addToSuite(final List<File> aFiles) {
-    suitePanel.addFiles(aFiles);
-    leftTabs.setSelectedComponent(suitePanel);
+  private void refreshFiles() {
+    ((FilesPanel) leftTabs.getSelectedComponent()).refresh();
+  }
+
+  private List<File> getSelectedFiles() {
+    return ((FilesPanel) leftTabs.getSelectedComponent()).getSelectedFiles();
   }
 
   // ---------------------------------------------------------------- run
@@ -770,14 +811,25 @@ public final class MainFrame extends JFrame {
     }
   }
 
-  private void runSuite() {
-    final List<File> tmpFiles = suitePanel.getSuite().getEnabledFiles();
+  private void runSelected() {
+    final List<File> tmpFiles = new ProjectFiles(folder).findTests(getSelectedFiles());
     if (tmpFiles.isEmpty()) {
-      leftTabs.setSelectedComponent(suitePanel);
-      JOptionPane.showMessageDialog(this, "The suite has no checked files.", TITLE, JOptionPane.INFORMATION_MESSAGE);
+      JOptionPane.showMessageDialog(this, "There are no tests selected.", TITLE, JOptionPane.INFORMATION_MESSAGE);
       return;
     }
-    run(tmpFiles, suitePanel.getFile() == null ? tmpFiles.get(0) : suitePanel.getFile(), false);
+    // the engine supports only one for a run
+    final Set<File> tmpConfigs = new LinkedHashSet<>();
+    for (final File tmpFile : tmpFiles) {
+      tmpConfigs.add(ConfigurationLocator.find(tmpFile, folder));
+    }
+    if (tmpConfigs.size() > 1) {
+      JOptionPane.showMessageDialog(this,
+          "The selected tests use different configurations; please run them separately.\n\n"
+              + StringUtils.join(tmpConfigs, "\n"),
+          TITLE, JOptionPane.WARNING_MESSAGE);
+      return;
+    }
+    run(tmpFiles, tmpFiles.get(0), false);
   }
 
   private void run(final List<File> aFiles, final File aConfigStart, final boolean aStepModeFlag) {
@@ -846,7 +898,7 @@ public final class MainFrame extends JFrame {
       openProject(tmpProject);
       return null;
     }
-    filesPanel.refresh();
+    refreshFiles();
     updateCatalogs();
     return ConfigurationLocator.find(aStart, folder);
   }
@@ -899,6 +951,7 @@ public final class MainFrame extends JFrame {
     resultsPanel.finished();
     browserPanel.setReport(runModel.getReportFile());
     showReport();
+    refreshFiles();
     if (runModel.getEntries().isEmpty() && anExitCode != 0) {
       bottomTabs.setSelectedIndex(bottomTabs.getTabCount() - 1);
     }
@@ -921,9 +974,8 @@ public final class MainFrame extends JFrame {
   }
 
   private static void showPageIcons(final ScriptEditor anEditor, final Entry anEntry) {
-    // a single icon is sufficient if the command has not changed anything (e.g. an assert)
-    final boolean tmpChanged = !Objects.equals(anEntry.getPageBefore(), anEntry.getPage());
-    anEditor.setPages(anEntry.getLine(), tmpChanged && anEntry.getPageBefore() != null, anEntry.getPage() != null);
+    // same as in the report; otherwise the page before is the one after the previous command
+    anEditor.setPages(anEntry.getLine(), anEntry.hasUsedControl(), anEntry.getPage() != null);
   }
 
   private void showPage(final Entry anEntry) {
@@ -969,8 +1021,8 @@ public final class MainFrame extends JFrame {
     saveAllAction.setEnabled(getEditors().stream().anyMatch(ScriptEditor::isDirty));
     runAction.setEnabled(!tmpRunning && tmpScript);
     runStepAction.setEnabled(!tmpRunning && tmpScript);
-    runSuiteAction.setEnabled(!tmpRunning && tmpProject);
-    suitePanel.setRunnable(!tmpRunning);
+    runSelectedAction.setEnabled(!tmpRunning && tmpProject
+        && getSelectedFiles().stream().anyMatch(aFile -> aFile.isDirectory() || ProjectFiles.isTest(aFile)));
     stepAction.setEnabled(tmpRunning && waiting);
     resumeAction.setEnabled(tmpRunning && waiting);
     pauseAction.setEnabled(tmpRunning && !waiting);
@@ -1022,7 +1074,7 @@ public final class MainFrame extends JFrame {
         runner.kill();
       }
     }
-    if (!confirmUnsaved() || !suitePanel.confirmUnsaved()) {
+    if (!confirmUnsaved()) {
       return;
     }
     if (getExtendedState() == NORMAL) {

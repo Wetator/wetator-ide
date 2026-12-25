@@ -7,7 +7,7 @@ A small desktop application to edit and run [Wetator](https://www.wetator.org) t
 * the same for the configuration (`wetator.config`) and the variables file (`wetator.variables`)
 * run a file, or run it step by step; after every command the page is shown the way HtmlUnit sees it, the used control
   is highlighted
-* test suites (`*.wetsuite`) to run a bunch of files together
+* run all the selected files and folders together
 * git: view of the changes, diff, commit, push and pull
 
 ## Setup
@@ -40,13 +40,13 @@ starts with the last one. To switch use *File > Open project...*; all files of t
 | Ctrl+Space          | suggestions                                   |
 | Ctrl+F11            | run the current file                          |
 | F11                 | run the current file step by step             |
-| Ctrl+Shift+F11      | run the suite                                 |
+| Ctrl+Shift+F11      | run the files and folders selected on the left |
 | F6 / F8 / F7        | next command / resume / pause                 |
 | Ctrl+F2             | stop                                          |
 | F1                  | online documentation                          |
 
 * All files are saved before a run and before commit or pull.
-* The `wetator.config` is searched in the directory of the test (or suite) and then in the parent directories up to the
+* The `wetator.config` is searched in the directory of the test and then in the parent directories up to the
   project; therefore a sub directory might have its own one. Files from outside can be edited, but to run them there has
   to be a `wetator.config` in the same directory.
 * *File > Open configuration* opens the configuration used for the current file.
@@ -54,7 +54,8 @@ starts with the last one. To switch use *File > Open project...*; all files of t
   by an unicode escape during save.
 * The report is shown in the preview at the end of a run. Select a result, or click on the ruler of the editor beside of
   the command, to see the page of this command. *Before*, *After* and *Report* above the preview switch the content.
-  The two icons on the left of the ruler show the page before or after a command directly.
+  The two icons on the left of the ruler (the same as in the report) show the page before or after a command directly;
+  the first one is only available if the command has used a control.
   Use the context menu of the preview to change the zoom; there is one for the pages and another one for the report.
   The menu is also the place to open the page with the browser of the system.
   *Open report in browser* uses the browser of the system. If the configuration does not define
@@ -63,7 +64,9 @@ starts with the last one. To switch use *File > Open project...*; all files of t
 * The git view uses the installed git command, so your credentials and ssh keys are working. New files are not checked
   by default. If there are conflicts after a pull: fix the files in the editor, check them and commit.
 
-A suite is a text file with one test per line, relative to the suite. `#` starts a comment, `!` disables a test.
+The view *Tests* contains only the tests, the configurations and the folders with at least one of them. The output of the
+test runs (`wetator.outputDir`) is not visible there. *All files* shows everything. Files that are not a text (and html
+files) are opened with the application of the system.
 
 ## Structure
 
@@ -72,7 +75,6 @@ A suite is a text file with one test per line, relative to the suite. `#` starts
 | `ide.language`     | parser with positions, validation, command catalog; no ui code                     |
 | `ide.editor`       | the editor based on RSyntaxTextArea                                                |
 | `ide.runner`       | the engine runs in a separate process, `WetatorRunner` is the main class of it     |
-| `ide.suite`        | the suites                                                                         |
 | `ide.git`          | git support                                                                        |
 | `ide.browser`      | the preview based on JCEF                                                          |
 | `ide.theme`        | the icons and the look; all colors are in `theme/FlatLightLaf.properties`          |

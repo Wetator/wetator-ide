@@ -24,9 +24,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -90,9 +92,7 @@ public final class ScriptEditor extends JPanel {
     file = aFile;
 
     textPane = new TextEditorPane();
-    // the engine reads the configuration the same way
-    textPane.load(FileLocation.create(aFile),
-        isConfiguration() ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8);
+    textPane.load(FileLocation.create(aFile), findEncoding());
     textPane.setTabSize(2);
     textPane.setTabsEmulated(true);
     textPane.setAntiAliasingEnabled(true);
@@ -121,6 +121,22 @@ public final class ScriptEditor extends JPanel {
       tmpErrorStrip.setCaretMarkerColor(tmpCaretColor);
     }
     add(tmpErrorStrip, BorderLayout.LINE_END);
+  }
+
+  private Charset findEncoding() throws IOException {
+    if (isConfiguration()) {
+      // the engine reads the configuration the same way
+      return StandardCharsets.ISO_8859_1;
+    }
+    if (!isScript()) {
+      try {
+        Files.readString(file.toPath(), StandardCharsets.UTF_8);
+      } catch (final CharacterCodingException e) {
+        // with this one nothing gets lost during save
+        return StandardCharsets.ISO_8859_1;
+      }
+    }
+    return StandardCharsets.UTF_8;
   }
 
   /**

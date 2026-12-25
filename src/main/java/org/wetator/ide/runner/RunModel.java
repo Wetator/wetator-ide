@@ -132,6 +132,7 @@ public final class RunModel {
           tmpCommand.page = lastPage;
           if (Boolean.parseBoolean(aMessage.getValue(2))) {
             tmpCommand.pageBefore = lastPage;
+            tmpCommand.controlHighlighted = true;
           }
         }
         return tmpCommand;
@@ -303,6 +304,7 @@ public final class RunModel {
     private String message = "";
     private PageLocation page;
     private PageLocation pageBefore;
+    private boolean controlHighlighted;
 
     private Entry(final int aDepth, final boolean aGroupFlag, final String aFile, final int aLine,
         final String aText) {
@@ -367,6 +369,14 @@ public final class RunModel {
      */
     public PageLocation getPageBefore() {
       return pageBefore;
+    }
+
+    /**
+     * @return true if the command has changed a page using one of the controls; the page before the command shows this
+     *         control
+     */
+    public boolean hasUsedControl() {
+      return controlHighlighted && page != null && !page.getFile().equals(pageBefore.getFile());
     }
 
     /**
