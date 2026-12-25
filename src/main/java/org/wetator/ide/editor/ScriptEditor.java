@@ -29,10 +29,12 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.SortedSet;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 
@@ -75,6 +77,7 @@ public final class ScriptEditor extends JPanel {
   private final TextEditorPane textPane;
   private final RTextScrollPane scrollPane;
   private final PageRuler pageRuler;
+  private final BreakpointRuler breakpointRuler;
   private File file;
   private transient AutoCompletion autoCompletion;
   private transient Object currentCommandHighlight;
@@ -110,8 +113,14 @@ public final class ScriptEditor extends JPanel {
 
     pageRuler = new PageRuler(textPane);
     pageRuler.setBackground(scrollPane.getGutter().getBackground());
+    breakpointRuler = new BreakpointRuler(textPane);
+    breakpointRuler.setBackground(pageRuler.getBackground());
+    breakpointRuler.setVisible(isScript());
+    final JPanel tmpIcons = new JPanel(new BorderLayout());
+    tmpIcons.add(breakpointRuler, BorderLayout.LINE_START);
+    tmpIcons.add(pageRuler, BorderLayout.CENTER);
     final JPanel tmpRuler = new JPanel(new BorderLayout());
-    tmpRuler.add(pageRuler, BorderLayout.LINE_START);
+    tmpRuler.add(tmpIcons, BorderLayout.LINE_START);
     tmpRuler.add(scrollPane.getGutter(), BorderLayout.CENTER);
     scrollPane.setRowHeaderView(tmpRuler);
 
@@ -164,6 +173,36 @@ public final class ScriptEditor extends JPanel {
    */
   public void setPageListener(final IPageListener aListener) {
     pageRuler.setListener(aListener);
+  }
+
+  /**
+   * @param aListener informed if the user has changed the breakpoints
+   */
+  public void setBreakpointListener(final Runnable aListener) {
+    breakpointRuler.setListener(aListener);
+  }
+
+  /**
+   * Sets or removes the breakpoint for the command at the caret.
+   *
+   * @return false if there is no command
+   */
+  public boolean toggleBreakpoint() {
+    return isScript() && breakpointRuler.toggle(textPane.getCaretLineNumber() + 1);
+  }
+
+  /**
+   * @return the lines (starting with 1) with a breakpoint
+   */
+  public SortedSet<Integer> getBreakpoints() {
+    return breakpointRuler.getLines();
+  }
+
+  /**
+   * @param aLines the lines (starting with 1)
+   */
+  public void setBreakpoints(final Collection<Integer> aLines) {
+    breakpointRuler.setLines(aLines);
   }
 
   private int getResultLine(final int anY) {
@@ -320,8 +359,10 @@ public final class ScriptEditor extends JPanel {
   public void reloadIfChanged() throws IOException {
     if (!isDirty() && file.isFile() && textPane.isModifiedOutsideEditor()) {
       final int tmpLine = textPane.getCaretLineNumber() + 1;
+      final SortedSet<Integer> tmpBreakpoints = getBreakpoints();
       clearResults();
       textPane.reload();
+      setBreakpoints(tmpBreakpoints);
       goToLine(tmpLine);
     }
   }

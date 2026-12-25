@@ -51,6 +51,38 @@ public class ScriptEditorTest {
   }
 
   @Test
+  public void breakpoints() throws Exception {
+    final File tmpFile = folder.newFile("a.wett");
+    Files.writeString(tmpFile.toPath(), "open-url || /\n# comment\n\nset || a \\\n|| b\nclick-on || c");
+    final ScriptEditor tmpEditor = new ScriptEditor(tmpFile);
+
+    Assert.assertTrue(toggle(tmpEditor, 1));
+    Assert.assertFalse(toggle(tmpEditor, 2));
+    Assert.assertFalse(toggle(tmpEditor, 3));
+    // the engine reports the last line of a command
+    Assert.assertTrue(toggle(tmpEditor, 4));
+    Assert.assertTrue(toggle(tmpEditor, 6));
+    Assert.assertEquals("[1, 5, 6]", tmpEditor.getBreakpoints().toString());
+    Assert.assertTrue(toggle(tmpEditor, 5));
+    Assert.assertEquals("[1, 6]", tmpEditor.getBreakpoints().toString());
+
+    // follow the text
+    tmpEditor.getTextPane().insert("# first\n", 0);
+    Assert.assertEquals("[2, 7]", tmpEditor.getBreakpoints().toString());
+
+    // still possible to remove it
+    tmpEditor.getTextPane().insert("#", tmpEditor.getTextPane().getLineStartOffset(6));
+    Assert.assertTrue(toggle(tmpEditor, 7));
+    Assert.assertFalse(toggle(tmpEditor, 7));
+    Assert.assertEquals("[2]", tmpEditor.getBreakpoints().toString());
+  }
+
+  private static boolean toggle(final ScriptEditor anEditor, final int aLine) {
+    anEditor.goToLine(aLine);
+    return anEditor.toggleBreakpoint();
+  }
+
+  @Test
   public void scriptEncoding() throws Exception {
     final File tmpFile = folder.newFile("a.wett");
     Files.write(tmpFile.toPath(), "set || Straße || 5 €".getBytes(StandardCharsets.UTF_8));

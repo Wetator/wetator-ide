@@ -35,9 +35,11 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -78,6 +80,7 @@ import org.wetator.ide.language.CommandCatalog;
 import org.wetator.ide.language.ConfigurationLocator;
 import org.wetator.ide.language.ProjectFiles;
 import org.wetator.ide.language.WettParser;
+import org.wetator.ide.runner.Breakpoint;
 import org.wetator.ide.runner.IRunnerListener;
 import org.wetator.ide.runner.RunModel;
 import org.wetator.ide.runner.RunModel.Entry;
@@ -141,6 +144,8 @@ public final class MainFrame extends JFrame {
   private final transient Action resumeAction;
   private final transient Action pauseAction;
   private final transient Action stopAction;
+  private final transient Action breakpointAction;
+  private final transient Action removeBreakpointsAction;
   private final transient Action showReportAction;
   private final transient Action openReportAction;
 
@@ -154,6 +159,8 @@ public final class MainFrame extends JFrame {
   private transient RunModel runModel = new RunModel();
   private boolean waiting;
   private boolean showPageBefore;
+  /** The breakpoints for the content on disk; the editors have the ones for the current text. */
+  private final transient Map<File, Set<Integer>> breakpoints = new HashMap<>();
 
   /**
    * The constructor.
@@ -210,6 +217,12 @@ public final class MainFrame extends JFrame {
       }
     });
 
+    breakpointAction = createAction("Toggle breakpoint", null,
+        "Set or remove a breakpoint for the current command", KeyEvent.VK_B,
+        InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::toggleBreakpoint);
+    removeBreakpointsAction = createAction("Remove all breakpoints", null, "Remove the breakpoints of all files", 0, 0,
+        this::removeBreakpoints);
+
     showReportAction = createAction("Show report", null, "Show the report of the last run in the preview", 0, 0,
         this::showReport);
     openReportAction = createAction("Open report in browser", null,
@@ -222,7 +235,7 @@ public final class MainFrame extends JFrame {
     tmpFileMenu.insert(createRecentMenu(), 6);
     setJMenuBar(createMenuBar(tmpFileMenu,
         createMenu("Run", runAction, runStepAction, runSelectedAction, null, stepAction, resumeAction, pauseAction,
-            stopAction, null, showReportAction, openReportAction),
+            stopAction, null, breakpointAction, removeBreakpointsAction, null, showReportAction, openReportAction),
         createHelpMenu()));
     createContent();
     updateActions();
@@ -643,6 +656,11 @@ public final class MainFrame extends JFrame {
         }
       });
       final ScriptEditor tmpNewEditor = tmpEditor;
+      tmpEditor.setBreakpoints(breakpoints.getOrDefault(tmpFile, Collections.emptySet()));
+      tmpEditor.setBreakpointListener(() -> {
+        storeBreakpoints(tmpNewEditor);
+        breakpointsChanged();
+      });
       tmpEditor.getTextPane().addPropertyChangeListener(TextEditorPane.DIRTY_PROPERTY,
           anEvent -> {
             updateTitle(tmpNewEditor);
@@ -732,6 +750,7 @@ public final class MainFrame extends JFrame {
         return false;
       }
       anEditor.save();
+      storeBreakpoints(anEditor);
       if (anEditor.isConfiguration()) {
         updateCatalogs();
         // the output directory might be a different one
@@ -864,7 +883,8 @@ public final class MainFrame extends JFrame {
     statusLabel.setText(" Running with " + tmpConfig);
 
     try {
-      runner = new RunnerProcess(tmpConfig, aFiles, aStepModeFlag, new RunnerListener());
+      runner = new RunnerProcess(tmpConfig, aFiles, aStepModeFlag, getBreakpoints(),
+          new RunnerListener());
     } catch (final IOException e) {
       showError("Can't start the test run.", e);
     }
@@ -904,6 +924,45 @@ public final class MainFrame extends JFrame {
     refreshFiles();
     updateCatalogs();
     return ConfigurationLocator.find(aStart, folder);
+  }
+
+  private void toggleBreakpoint() {
+    final ScriptEditor tmpEditor = getCurrentEditor();
+    if (tmpEditor != null && !tmpEditor.toggleBreakpoint()) {
+      // there is no command
+      Toolkit.getDefaultToolkit().beep();
+    }
+  }
+
+  private void removeBreakpoints() {
+    breakpoints.clear();
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      tmpEditor.setBreakpoints(Collections.emptySet());
+    }
+    breakpointsChanged();
+  }
+
+  private void storeBreakpoints(final ScriptEditor anEditor) {
+    if (!anEditor.isDirty()) {
+      breakpoints.put(anEditor.getFile(), anEditor.getBreakpoints());
+    }
+  }
+
+  private void breakpointsChanged() {
+    if (runner != null) {
+      runner.setBreakpoints(getBreakpoints());
+    }
+    updateActions();
+  }
+
+  private List<Breakpoint> getBreakpoints() {
+    final Map<File, Set<Integer>> tmpLines = new HashMap<>(breakpoints);
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      tmpLines.put(tmpEditor.getFile(), tmpEditor.getBreakpoints());
+    }
+    final List<Breakpoint> tmpResult = new ArrayList<>();
+    tmpLines.forEach((aFile, aLines) -> aLines.forEach(aLine -> tmpResult.add(new Breakpoint(aFile, aLine))));
+    return tmpResult;
   }
 
   private void sendCommand(final RunnerCommand aCommand) {
@@ -1027,6 +1086,8 @@ public final class MainFrame extends JFrame {
     runStepAction.setEnabled(!tmpRunning && tmpScript);
     runSelectedAction.setEnabled(!tmpRunning && tmpProject
         && getSelectedFiles().stream().anyMatch(aFile -> aFile.isDirectory() || ProjectFiles.isTest(aFile)));
+    breakpointAction.setEnabled(tmpScript);
+    removeBreakpointsAction.setEnabled(!getBreakpoints().isEmpty());
     stepAction.setEnabled(tmpRunning && waiting);
     resumeAction.setEnabled(tmpRunning && waiting);
     pauseAction.setEnabled(tmpRunning && !waiting);

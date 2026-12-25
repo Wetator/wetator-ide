@@ -18,21 +18,14 @@ package org.wetator.ide.editor;
 
 import java.awt.Color;
 import java.awt.Cursor;
-import java.awt.Dimension;
 import java.awt.Graphics;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Map;
 import java.util.TreeMap;
 
 import javax.swing.Icon;
-import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
-import javax.swing.ToolTipManager;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Position;
 
@@ -48,13 +41,12 @@ import org.wetator.ide.theme.IdeIcon;
  *
  * @author rbri
  */
-final class PageRuler extends JComponent {
+final class PageRuler extends AbstractLineRuler {
 
   private static final long serialVersionUID = 1L;
   private static final Logger LOG = LogManager.getLogger(PageRuler.class);
   private static final int CELL_WIDTH = 18;
 
-  private final RTextArea textArea;
   /** The key is the line at the time of the run. */
   private final transient Map<Integer, Pages> pages = new TreeMap<>();
   private transient IPageListener listener;
@@ -66,9 +58,8 @@ final class PageRuler extends JComponent {
    * @param aTextArea the text component
    */
   PageRuler(final RTextArea aTextArea) {
-    textArea = aTextArea;
+    super(aTextArea, 2 * CELL_WIDTH);
     setVisible(false);
-    ToolTipManager.sharedInstance().registerComponent(this);
 
     final MouseAdapter tmpMouseListener = new MouseAdapter() {
       @Override
@@ -91,30 +82,6 @@ final class PageRuler extends JComponent {
     };
     addMouseListener(tmpMouseListener);
     addMouseMotionListener(tmpMouseListener);
-
-    aTextArea.addComponentListener(new ComponentAdapter() {
-      @Override
-      public void componentResized(final ComponentEvent anEvent) {
-        revalidate();
-      }
-    });
-    // the icons follow the text
-    aTextArea.getDocument().addDocumentListener(new DocumentListener() {
-      @Override
-      public void insertUpdate(final DocumentEvent anEvent) {
-        repaint();
-      }
-
-      @Override
-      public void removeUpdate(final DocumentEvent anEvent) {
-        repaint();
-      }
-
-      @Override
-      public void changedUpdate(final DocumentEvent anEvent) {
-        // nothing to do
-      }
-    });
   }
 
   /**
@@ -134,7 +101,7 @@ final class PageRuler extends JComponent {
       return;
     }
     try {
-      final Position tmpPosition = textArea.getDocument().createPosition(textArea.getLineStartOffset(aLine - 1));
+      final Position tmpPosition = createPosition(aLine);
       pages.put(aLine, new Pages(tmpPosition, aBeforeFlag, anAfterFlag));
       // stays visible to avoid jumping text at the start of the next run
       setVisible(true);
@@ -162,22 +129,13 @@ final class PageRuler extends JComponent {
   private Cell findCell(final MouseEvent anEvent) {
     final boolean tmpBefore = anEvent.getX() < CELL_WIDTH;
     for (final Map.Entry<Integer, Pages> tmpEntry : pages.entrySet()) {
-      final int tmpY = getY(tmpEntry.getValue());
-      if (tmpY >= 0 && anEvent.getY() >= tmpY && anEvent.getY() < tmpY + textArea.getLineHeight()
+      final int tmpY = getY(tmpEntry.getValue().position);
+      if (tmpY >= 0 && anEvent.getY() >= tmpY && anEvent.getY() < tmpY + getTextArea().getLineHeight()
           && (tmpBefore ? tmpEntry.getValue().before : tmpEntry.getValue().after)) {
         return new Cell(tmpEntry.getKey(), tmpBefore);
       }
     }
     return null;
-  }
-
-  private int getY(final Pages aPages) {
-    try {
-      return textArea.yForLineContaining(aPages.position.getOffset());
-    } catch (final BadLocationException e) {
-      LOG.debug("Can't find the line.", e);
-      return -1;
-    }
   }
 
   @Override
@@ -190,16 +148,10 @@ final class PageRuler extends JComponent {
   }
 
   @Override
-  public Dimension getPreferredSize() {
-    return new Dimension(2 * CELL_WIDTH, textArea.getHeight());
-  }
-
-  @Override
   protected void paintComponent(final Graphics aGraphics) {
-    aGraphics.setColor(getBackground());
-    aGraphics.fillRect(0, 0, getWidth(), getHeight());
+    super.paintComponent(aGraphics);
     for (final Map.Entry<Integer, Pages> tmpEntry : pages.entrySet()) {
-      final int tmpY = getY(tmpEntry.getValue());
+      final int tmpY = getY(tmpEntry.getValue().position);
       if (tmpY < 0) {
         continue;
       }
@@ -218,11 +170,11 @@ final class PageRuler extends JComponent {
     if (hoverCell != null && hoverCell.line == aLine && hoverCell.before == aBeforeFlag) {
       final Color tmpColor = EditorTheme.getColor("editor.rulerHoverBackground");
       aGraphics.setColor(tmpColor == null ? Color.LIGHT_GRAY : tmpColor);
-      aGraphics.fillRect(tmpX, anY, CELL_WIDTH, textArea.getLineHeight());
+      aGraphics.fillRect(tmpX, anY, CELL_WIDTH, getTextArea().getLineHeight());
     }
     final Icon tmpIcon = anIcon.getSmall();
     tmpIcon.paintIcon(this, aGraphics, tmpX + (CELL_WIDTH - tmpIcon.getIconWidth()) / 2,
-        anY + (textArea.getLineHeight() - tmpIcon.getIconHeight()) / 2);
+        anY + (getTextArea().getLineHeight() - tmpIcon.getIconHeight()) / 2);
   }
 
   /**

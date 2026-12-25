@@ -92,6 +92,7 @@ public final class RunnerProgressListener implements IProgressListener {
         toText(aContext, aCommand), Boolean.toString(comment));
 
     if (!comment) {
+      stepController.commandReached(new Breakpoint(aContext.getFile(), aCommand.getLineNo()));
       final boolean tmpWait = stepController.isWaitRequired();
       if (tmpWait) {
         send(Type.PAUSED);

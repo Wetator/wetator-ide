@@ -41,6 +41,7 @@ starts with the last one. To switch use *File > Open project...*; all files of t
 | Ctrl+F11            | run the current file                          |
 | F11                 | run the current file step by step             |
 | Ctrl+Shift+F11      | run the files and folders selected on the left |
+| Ctrl+Shift+B        | set or remove a breakpoint                    |
 | F6 / F8 / F7        | next command / resume / pause                 |
 | Ctrl+F2             | stop                                          |
 | F1                  | online documentation                          |
@@ -60,6 +61,8 @@ starts with the last one. To switch use *File > Open project...*; all files of t
   The menu is also the place to open the page with the browser of the system.
   *Open report in browser* uses the browser of the system. If the configuration does not define
   `wetator.xslTemplates`, the ide uses its own copy of the Wetator template (`ReportWriter`).
+* Click at the left border of the editor to set a breakpoint. Every run waits before this command, also inside of a
+  module; continue with the next command or resume. The breakpoints are lost if the ide is closed.
 * The console shows the same output as Wetator started from the command line.
 * The git view uses the installed git command, so your credentials and ssh keys are working. New files are not checked
   by default. If there are conflicts after a pull: fix the files in the editor, check them and commit.

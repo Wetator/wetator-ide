@@ -82,7 +82,9 @@ public enum IdeIcon {
   /** The page before a command. */
   PAGE_BEFORE,
   /** The page after a command. */
-  PAGE_AFTER;
+  PAGE_AFTER,
+  /** A breakpoint. */
+  BREAKPOINT;
 
   private static final int SMALL_SIZE = 16;
   private static final int LARGE_SIZE = 24;
@@ -237,6 +239,9 @@ public enum IdeIcon {
       case PAGE_AFTER:
         aPen.paint(sheet(4, 2, 16, 20), FILL, OUTLINE);
         lines(aPen, 7.5, OUTLINE, 9.5, 13, 16.5);
+        break;
+      case BREAKPOINT:
+        aPen.fill(new Ellipse2D.Double(4, 4, 16, 16), RED);
         break;
       default:
         break;

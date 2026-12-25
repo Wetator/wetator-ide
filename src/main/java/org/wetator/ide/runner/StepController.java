@@ -16,6 +16,11 @@
 
 package org.wetator.ide.runner;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Decides whether the runner has to wait before executing the next command.<br>
  * This works from the outside based on the progress listener. If the engine supports a step mode by itself this is the
@@ -28,6 +33,7 @@ public final class StepController {
   private boolean stepMode;
   private boolean stopped;
   private int permits;
+  private Set<Breakpoint> breakpoints = Collections.emptySet();
 
   /**
    * The constructor.
@@ -62,6 +68,25 @@ public final class StepController {
         throw new IllegalArgumentException("Unsupported command '" + aCommand + "'.");
     }
     notifyAll();
+  }
+
+  /**
+   * @param aBreakpoints replaces all the current ones
+   */
+  public synchronized void setBreakpoints(final Collection<Breakpoint> aBreakpoints) {
+    breakpoints = new HashSet<>(aBreakpoints);
+  }
+
+  /**
+   * Has to be called before every command. Switches to the step mode if there is a breakpoint.
+   *
+   * @param aPosition the position of the command
+   */
+  public synchronized void commandReached(final Breakpoint aPosition) {
+    if (breakpoints.contains(aPosition)) {
+      stepMode = true;
+      permits = 0;
+    }
   }
 
   /**

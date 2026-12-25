@@ -24,6 +24,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.wetator.core.WetatorEngine;
 import org.wetator.ide.runner.RunnerMessage.Type;
@@ -41,11 +43,17 @@ public final class WetatorRunner {
 
   /** The argument to start in step mode. */
   public static final String ARG_STEP = "-step";
+  /** The argument for a breakpoint; followed by the position. */
+  public static final String ARG_BREAKPOINT = "-breakpoint";
+  /** The start of the line with the breakpoints; everything else read from stdin is a {@link RunnerCommand}. */
+  static final String BREAKPOINTS = "BREAKPOINTS";
+  /** The separator between the breakpoints. */
+  static final String SEPARATOR = "\t";
 
   /**
    * The start point.
    *
-   * @param anArgsArray -step (optional), the configuration file and the test files
+   * @param anArgsArray -step (optional), -breakpoint with the position (optional, many), the configuration file and the test files
    */
   public static void main(final String[] anArgsArray) {
     // from now on stdout is reserved for the messages; do this before the logging is initialized
@@ -60,7 +68,14 @@ public final class WetatorRunner {
       tmpPos++;
     }
 
+    final List<Breakpoint> tmpBreakpoints = new ArrayList<>();
+    while (ARG_BREAKPOINT.equals(anArgsArray[tmpPos])) {
+      tmpBreakpoints.add(Breakpoint.decode(anArgsArray[tmpPos + 1]));
+      tmpPos += 2;
+    }
+
     final StepController tmpController = new StepController(tmpStepMode);
+    tmpController.setBreakpoints(tmpBreakpoints);
     startCommandReader(tmpController);
 
     final RunnerProgressListener tmpListener = new RunnerProgressListener(aMessage -> {
@@ -100,7 +115,7 @@ public final class WetatorRunner {
       try (BufferedReader tmpReader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
         String tmpLine = tmpReader.readLine();
         while (tmpLine != null) {
-          aController.handle(RunnerCommand.valueOf(tmpLine));
+          handleLine(tmpLine, aController);
           tmpLine = tmpReader.readLine();
         }
       } catch (final IOException e) {
@@ -111,6 +126,19 @@ public final class WetatorRunner {
     }, "wetator-ide commands");
     tmpThread.setDaemon(true);
     tmpThread.start();
+  }
+
+  private static void handleLine(final String aLine, final StepController aController) {
+    final String[] tmpParts = aLine.split(SEPARATOR);
+    if (!BREAKPOINTS.equals(tmpParts[0])) {
+      aController.handle(RunnerCommand.valueOf(aLine));
+      return;
+    }
+    final List<Breakpoint> tmpBreakpoints = new ArrayList<>();
+    for (int i = 1; i < tmpParts.length; i++) {
+      tmpBreakpoints.add(Breakpoint.decode(tmpParts[i]));
+    }
+    aController.setBreakpoints(tmpBreakpoints);
   }
 
   /**

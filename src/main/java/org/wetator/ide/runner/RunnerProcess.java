@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -54,11 +55,12 @@ public final class RunnerProcess {
    * @param aConfigFile the wetator configuration
    * @param aFiles the test files
    * @param aStepModeFlag true to wait before every command
+   * @param aBreakpoints the breakpoints
    * @param aListener the listener
    * @throws IOException if the process can't be started
    */
   public RunnerProcess(final File aConfigFile, final List<File> aFiles, final boolean aStepModeFlag,
-      final IRunnerListener aListener) throws IOException {
+      final Collection<Breakpoint> aBreakpoints, final IRunnerListener aListener) throws IOException {
     listener = aListener;
 
     final List<String> tmpArguments = new ArrayList<>();
@@ -68,6 +70,10 @@ public final class RunnerProcess {
     tmpArguments.add(WetatorRunner.class.getName());
     if (aStepModeFlag) {
       tmpArguments.add(WetatorRunner.ARG_STEP);
+    }
+    for (final Breakpoint tmpBreakpoint : aBreakpoints) {
+      tmpArguments.add(WetatorRunner.ARG_BREAKPOINT);
+      tmpArguments.add(tmpBreakpoint.encode());
     }
     tmpArguments.add(aConfigFile.getAbsolutePath());
     for (final File tmpFile : aFiles) {
@@ -105,15 +111,30 @@ public final class RunnerProcess {
    * @param aCommand the command to send
    */
   public void send(final RunnerCommand aCommand) {
+    sendLine(aCommand.name());
+  }
+
+  /**
+   * @param aBreakpoints replaces all the current ones
+   */
+  public void setBreakpoints(final Collection<Breakpoint> aBreakpoints) {
+    final StringBuilder tmpLine = new StringBuilder(WetatorRunner.BREAKPOINTS);
+    for (final Breakpoint tmpBreakpoint : aBreakpoints) {
+      tmpLine.append(WetatorRunner.SEPARATOR).append(tmpBreakpoint.encode());
+    }
+    sendLine(tmpLine.toString());
+  }
+
+  private void sendLine(final String aLine) {
     try {
       final OutputStream tmpOutput = process.getOutputStream();
       synchronized (tmpOutput) {
-        tmpOutput.write((aCommand.name() + "\n").getBytes(StandardCharsets.UTF_8));
+        tmpOutput.write((aLine + "\n").getBytes(StandardCharsets.UTF_8));
         tmpOutput.flush();
       }
     } catch (final IOException e) {
       // happens if the process has finished in the meantime
-      LOG.debug("Can't send '" + aCommand + "'.", e);
+      LOG.debug("Can't send '" + aLine + "'.", e);
     }
   }
 

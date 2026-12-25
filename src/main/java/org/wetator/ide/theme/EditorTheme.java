@@ -20,7 +20,10 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
+import java.awt.font.FontRenderContext;
+import java.awt.font.TextAttribute;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -54,6 +57,8 @@ public final class EditorTheme {
   // the generic monospaced font is Courier New on windows
   private static final String[] FONT_NAMES = { "Cascadia Mono", SMALL_FONT_NAME, "Menlo", "JetBrains Mono",
       "DejaVu Sans Mono", "Liberation Mono" };
+
+  private static final String WIDTH_SAMPLE = "assert-content-of-page";
 
   private static String fontName;
 
@@ -132,14 +137,37 @@ public final class EditorTheme {
         tmpScheme.setStyle(i, new Style(getColor("editor.foreground")));
       }
     }
-    setStyle(tmpScheme, "editor.commandForeground", aFont.deriveFont(Font.BOLD), TokenTypes.RESERVED_WORD);
-    setStyle(tmpScheme, "editor.unknownForeground", aFont.deriveFont(Font.BOLD), TokenTypes.ERROR_IDENTIFIER);
+    final Font tmpBold = createBold(aFont);
+    setStyle(tmpScheme, "editor.commandForeground", tmpBold, TokenTypes.RESERVED_WORD);
+    setStyle(tmpScheme, "editor.unknownForeground", tmpBold, TokenTypes.ERROR_IDENTIFIER);
     setStyle(tmpScheme, "editor.separatorForeground", null, TokenTypes.SEPARATOR);
     setStyle(tmpScheme, "editor.operatorForeground", null, TokenTypes.OPERATOR);
     setStyle(tmpScheme, "editor.variableForeground", null, TokenTypes.VARIABLE);
     setStyle(tmpScheme, "editor.numberForeground", null, TokenTypes.LITERAL_NUMBER_DECIMAL_INT);
     setStyle(tmpScheme, "editor.commentForeground", aFont.deriveFont(Font.ITALIC), TokenTypes.COMMENT_EOL);
     return tmpScheme;
+  }
+
+  /**
+   * If there is no bold version of the font (e.g. Cascadia Mono) java makes the chars thicker and therefore wider. The
+   * columns of the test are no longer aligned in this case; reduce the space between the chars to get the width of the
+   * plain font again.
+   *
+   * @param aFont the plain font
+   * @return the bold font with the same width
+   */
+  static Font createBold(final Font aFont) {
+    final Font tmpBold = aFont.deriveFont(Font.BOLD);
+    final double tmpDifference = getWidth(aFont) - getWidth(tmpBold);
+    if (Math.abs(tmpDifference) < 0.01) {
+      return tmpBold;
+    }
+    final float tmpTracking = (float) (tmpDifference / WIDTH_SAMPLE.length() / tmpBold.getSize2D());
+    return tmpBold.deriveFont(Collections.singletonMap(TextAttribute.TRACKING, tmpTracking));
+  }
+
+  private static double getWidth(final Font aFont) {
+    return aFont.getStringBounds(WIDTH_SAMPLE, new FontRenderContext(null, true, true)).getWidth();
   }
 
   private static void setStyle(final SyntaxScheme aScheme, final String aColorName, final Font aFont,

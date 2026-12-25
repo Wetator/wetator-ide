@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -94,7 +95,7 @@ public class RunnerProcessTest {
   }
 
   private RunnerProcess start(final boolean aStepModeFlag, final File... aFiles) throws IOException {
-    return new RunnerProcess(config, Arrays.asList(aFiles), aStepModeFlag, listener);
+    return new RunnerProcess(config, Arrays.asList(aFiles), aStepModeFlag, Collections.emptyList(), listener);
   }
 
   /**
@@ -227,6 +228,38 @@ public class RunnerProcessTest {
     waitFor(Type.RUN_END);
     Assert.assertTrue(model.isSuccessful());
     Assert.assertEquals(0, listener.exitCodes.poll(TIMEOUT_IN_SECONDS, TimeUnit.SECONDS).intValue());
+  }
+
+  @Test
+  public void breakpoints() throws Exception {
+    final File tmpModule = createTest("größe.wett", "open-url || /", "assert-title || Demo");
+    // the engine reports the name of the module as sub/../größe.wett
+    Files.createDirectory(new File(config.getParentFile(), "sub").toPath());
+    final File tmpTest = createTest("a.wett", "use-module || sub/../größe.wett", "assert-title || Demo",
+        "assert-title || Demo", "assert-title || Demo", "assert-title || Demo");
+    final RunnerProcess tmpRunner = new RunnerProcess(config, Arrays.asList(tmpTest), false,
+        Arrays.asList(new Breakpoint(tmpModule, 2), new Breakpoint(tmpTest, 3), new Breakpoint(tmpModule, 9)),
+        listener);
+
+    final Entry tmpFirst = waitFor(Type.PAUSED);
+    Assert.assertEquals(2, tmpFirst.getLine());
+    // the first command of the module is done
+    Assert.assertEquals(Status.OK, model.getWorstEntry(tmpFirst.getFile(), 1).getStatus());
+    tmpRunner.send(RunnerCommand.RESUME);
+
+    Assert.assertEquals(3, waitFor(Type.PAUSED).getLine());
+    // step mode from now on
+    tmpRunner.send(RunnerCommand.STEP);
+    Assert.assertEquals(4, waitFor(Type.PAUSED).getLine());
+
+    tmpRunner.setBreakpoints(Arrays.asList(new Breakpoint(tmpTest, 5)));
+    tmpRunner.send(RunnerCommand.RESUME);
+    Assert.assertEquals(5, waitFor(Type.PAUSED).getLine());
+
+    tmpRunner.setBreakpoints(Collections.emptyList());
+    tmpRunner.send(RunnerCommand.RESUME);
+    waitFor(Type.RUN_END);
+    Assert.assertTrue(listener.output.toString(), model.isSuccessful());
   }
 
   @Test
