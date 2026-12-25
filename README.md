@@ -53,9 +53,9 @@ starts with the last one. To switch use *File > Open project...*; all files of t
 * Configuration files are read and written with the encoding the engine uses (ISO-8859-1). All other chars are replaced
   by an unicode escape during save.
 * The report is shown in the preview at the end of a run. Select a result, or click on the ruler of the editor beside of
-  the command, to see the page of this command. *Before*, *After* and *Report* above the preview switch the content.
-  The two icons on the left of the ruler (the same as in the report) show the page before or after a command directly;
-  the first one is only available if the command has used a control.
+  the command, to see the page after this command. The two icons on the left of the ruler (the same as in the report)
+  show the page before or after the command; the first one is only available if the command has used a control.
+  *Report* above the preview switches between the report and the last page.
   Use the context menu of the preview to change the zoom; there is one for the pages and another one for the report.
   The menu is also the place to open the page with the browser of the system.
   *Open report in browser* uses the browser of the system. If the configuration does not define

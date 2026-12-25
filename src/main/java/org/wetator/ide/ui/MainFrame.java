@@ -153,6 +153,7 @@ public final class MainFrame extends JFrame {
   private transient RunnerProcess runner;
   private transient RunModel runModel = new RunModel();
   private boolean waiting;
+  private boolean showPageBefore;
 
   /**
    * The constructor.
@@ -635,8 +636,10 @@ public final class MainFrame extends JFrame {
       tmpEditor.setPageListener((aLine, aBeforeFlag) -> {
         final Entry tmpEntry = runModel.getWorstEntry(tmpFile, aLine);
         if (tmpEntry != null) {
-          browserPanel.preferBefore(aBeforeFlag);
+          // the selection shows the page
+          showPageBefore = aBeforeFlag;
           resultsPanel.select(tmpEntry);
+          showPageBefore = false;
         }
       });
       final ScriptEditor tmpNewEditor = tmpEditor;
@@ -979,8 +982,9 @@ public final class MainFrame extends JFrame {
   }
 
   private void showPage(final Entry anEntry) {
-    browserPanel.showPages(anEntry.getPageBefore(), anEntry.getPage(),
-        "line " + anEntry.getLine() + ": " + anEntry.getText());
+    final boolean tmpBefore = showPageBefore && anEntry.getPageBefore() != null;
+    browserPanel.showPage(tmpBefore ? anEntry.getPageBefore() : anEntry.getPage(),
+        (tmpBefore ? "Before" : "After") + " line " + anEntry.getLine() + ": " + anEntry.getText());
   }
 
   private void showEntry(final Entry anEntry) {

@@ -19,7 +19,6 @@ package org.wetator.ide.browser;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Desktop;
-import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -36,7 +35,6 @@ import java.util.Objects;
 import java.util.prefs.Preferences;
 
 import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -87,16 +85,13 @@ public final class BrowserPanel extends JPanel {
   private final JPanel infoPanel;
   /** Only visible if there is no embedded browser; otherwise this is part of the context menu. */
   private final JButton openButton;
-  private final ButtonGroup viewGroup = new ButtonGroup();
-  private final JToggleButton beforeButton;
-  private final JToggleButton afterButton;
   private final JToggleButton reportButton;
   private final String highlightScript;
 
   private final transient NoFocusHandler focusHandler = new NoFocusHandler();
   private final transient Preferences preferences = Preferences.userNodeForPackage(BrowserPanel.class);
   /** The page in the original size is too large for the space beside of the editor. */
-  private final transient ZoomSetting pageZoom = new ZoomSetting(preferences, "page", 60);
+  private final transient ZoomSetting pageZoom = new ZoomSetting(preferences, "page", 40);
   private final transient ZoomSetting reportZoom = new ZoomSetting(preferences, "report", 100);
   /** Used by the threads of the browser also. */
   private transient volatile double zoomLevel = pageZoom.getLevel();
@@ -104,10 +99,9 @@ public final class BrowserPanel extends JPanel {
   private transient CefClient client;
   private transient CefBrowser browser;
   private transient PageLocation location;
-  private transient PageLocation before;
-  private transient PageLocation after;
+  private transient PageLocation page;
   private transient PageLocation report;
-  private String command = "";
+  private String pageTitle = "";
   /** Set if the report is visible; used by the threads of the browser also. */
   private transient volatile PageLocation visibleReport;
 
@@ -125,20 +119,16 @@ public final class BrowserPanel extends JPanel {
     openButton.setVisible(false);
     openButton.addActionListener(anEvent -> openExternal());
 
-    beforeButton = createViewButton("Before", "Show the page before the selected command");
-    afterButton = createViewButton("After", "Show the page after the selected command");
-    reportButton = createViewButton("Report", "Show the report of the last run");
-    afterButton.setSelected(true);
-    final JPanel tmpViews = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
-    tmpViews.add(beforeButton);
-    tmpViews.add(afterButton);
+    reportButton = new JToggleButton("Report");
+    reportButton.setToolTipText("Switch between the report of the last run and the last page");
+    reportButton.setEnabled(false);
+    reportButton.addActionListener(anEvent -> updateView(reportButton.isSelected() || page == null));
 
-    final JPanel tmpHeader = new JPanel(new BorderLayout(8, 4));
+    final JPanel tmpHeader = new JPanel(new BorderLayout(8, 0));
     tmpHeader.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
     title.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
     tmpHeader.add(focusHandler.getRelay(), BorderLayout.LINE_START);
-    tmpHeader.add(tmpViews, BorderLayout.CENTER);
-    tmpHeader.add(title, BorderLayout.PAGE_END);
+    tmpHeader.add(title, BorderLayout.CENTER);
     tmpHeader.add(reportButton, BorderLayout.LINE_END);
     add(tmpHeader, BorderLayout.PAGE_START);
 
@@ -255,7 +245,7 @@ public final class BrowserPanel extends JPanel {
         // the report has links to the stored pages
         final PageLocation tmpTarget = visibleReport == null ? null : PageLocation.fromUrl(aTargetUrl);
         if (tmpTarget != null && tmpTarget.getFile().isFile()) {
-          SwingUtilities.invokeLater(() -> showPages(null, tmpTarget, "the command (" + tmpTarget.getFile().getName() + ")"));
+          SwingUtilities.invokeLater(() -> showPage(tmpTarget, tmpTarget.getFile().getName()));
         }
         return true;
       }
@@ -320,33 +310,20 @@ public final class BrowserPanel extends JPanel {
    * Removes everything.
    */
   public void clear() {
-    before = null;
-    after = null;
     report = null;
-    show(afterButton);
+    showPage(null, "");
   }
 
   /**
-   * Shows the page after a command. If the user has selected the page before the command the selection stays.
+   * Shows a page.
    *
-   * @param aBefore the page before the command or null
-   * @param anAfter the page after the command or null
-   * @param aCommand the description of the command
+   * @param aPage the page or null
+   * @param aTitle the description of the page
    */
-  public void showPages(final PageLocation aBefore, final PageLocation anAfter, final String aCommand) {
-    before = aBefore;
-    after = anAfter;
-    command = aCommand;
-    show(beforeButton.isSelected() && before != null ? beforeButton : afterButton);
-  }
-
-  /**
-   * Selects the page visible after the next call of {@link #showPages(PageLocation, PageLocation, String)}.
-   *
-   * @param aBeforeFlag true for the page before the command
-   */
-  public void preferBefore(final boolean aBeforeFlag) {
-    (aBeforeFlag ? beforeButton : afterButton).setSelected(true);
+  public void showPage(final PageLocation aPage, final String aTitle) {
+    page = aPage;
+    pageTitle = aTitle;
+    updateView(false);
   }
 
   /**
@@ -362,34 +339,21 @@ public final class BrowserPanel extends JPanel {
    */
   public void showReport() {
     if (report != null) {
-      show(reportButton);
+      updateView(true);
     }
   }
 
-  private void show(final JToggleButton aButton) {
-    aButton.setSelected(true);
-    beforeButton.setEnabled(before != null);
-    afterButton.setEnabled(after != null);
+  private void updateView(final boolean aReportFlag) {
+    reportButton.setSelected(aReportFlag);
     reportButton.setEnabled(report != null);
 
-    final PageLocation tmpLocation;
-    final String tmpTitle;
-    if (aButton == reportButton) {
-      tmpLocation = report;
-      tmpTitle = "Report";
-    } else if (aButton == beforeButton) {
-      tmpLocation = before;
-      tmpTitle = "Before " + command;
-    } else {
-      tmpLocation = after;
-      tmpTitle = "After " + command;
-    }
-    title.setText(tmpLocation == null ? "No page" : tmpTitle);
+    final PageLocation tmpLocation = aReportFlag ? report : page;
+    title.setText(tmpLocation == null ? "No page" : aReportFlag ? "Report" : pageTitle);
     title.setToolTipText(title.getText());
     openButton.setEnabled(tmpLocation != null);
 
     // before loading; the browser uses other threads
-    visibleReport = aButton == reportButton ? report : null;
+    visibleReport = aReportFlag ? report : null;
     updateZoom();
     if (Objects.equals(tmpLocation, location)) {
       return;
@@ -398,15 +362,6 @@ public final class BrowserPanel extends JPanel {
     if (browser != null) {
       browser.loadURL(location == null ? BLANK : location.toUrl());
     }
-  }
-
-  private JToggleButton createViewButton(final String aText, final String aToolTip) {
-    final JToggleButton tmpButton = new JToggleButton(aText);
-    tmpButton.setToolTipText(aToolTip);
-    tmpButton.setEnabled(false);
-    tmpButton.addActionListener(anEvent -> show(tmpButton));
-    viewGroup.add(tmpButton);
-    return tmpButton;
   }
 
   /**
