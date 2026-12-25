@@ -54,7 +54,9 @@ starts with the last one. To switch use *File > Open project...*; all files of t
   by an unicode escape during save.
 * The report is shown in the preview at the end of a run. Select a result, or click on the ruler of the editor beside of
   the command, to see the page of this command. *Before*, *After* and *Report* above the preview switch the content.
+  The two icons on the left of the ruler show the page before or after a command directly.
   Use the context menu of the preview to change the zoom; there is one for the pages and another one for the report.
+  The menu is also the place to open the page with the browser of the system.
   *Open report in browser* uses the browser of the system. If the configuration does not define
   `wetator.xslTemplates`, the ide uses its own copy of the Wetator template (`ReportWriter`).
 * The console shows the same output as Wetator started from the command line.

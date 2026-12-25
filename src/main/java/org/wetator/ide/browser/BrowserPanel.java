@@ -20,7 +20,9 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.MouseAdapter;
@@ -83,6 +85,7 @@ public final class BrowserPanel extends JPanel {
   private final JLabel title;
   private final JLabel info;
   private final JPanel infoPanel;
+  /** Only visible if there is no embedded browser; otherwise this is part of the context menu. */
   private final JButton openButton;
   private final ButtonGroup viewGroup = new ButtonGroup();
   private final JToggleButton beforeButton;
@@ -119,6 +122,7 @@ public final class BrowserPanel extends JPanel {
     openButton = new JButton("Open in browser");
     openButton.setToolTipText("Open this page with the default browser of the system");
     openButton.setEnabled(false);
+    openButton.setVisible(false);
     openButton.addActionListener(anEvent -> openExternal());
 
     beforeButton = createViewButton("Before", "Show the page before the selected command");
@@ -128,7 +132,6 @@ public final class BrowserPanel extends JPanel {
     final JPanel tmpViews = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
     tmpViews.add(beforeButton);
     tmpViews.add(afterButton);
-    tmpViews.add(reportButton);
 
     final JPanel tmpHeader = new JPanel(new BorderLayout(8, 4));
     tmpHeader.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
@@ -136,7 +139,7 @@ public final class BrowserPanel extends JPanel {
     tmpHeader.add(focusHandler.getRelay(), BorderLayout.LINE_START);
     tmpHeader.add(tmpViews, BorderLayout.CENTER);
     tmpHeader.add(title, BorderLayout.PAGE_END);
-    tmpHeader.add(openButton, BorderLayout.LINE_END);
+    tmpHeader.add(reportButton, BorderLayout.LINE_END);
     add(tmpHeader, BorderLayout.PAGE_START);
 
     final MouseAdapter tmpMenuListener = new MouseAdapter() {
@@ -157,7 +160,11 @@ public final class BrowserPanel extends JPanel {
 
     info = new JLabel("", SwingConstants.CENTER);
     infoPanel = new JPanel(new GridBagLayout());
-    infoPanel.add(info);
+    final GridBagConstraints tmpConstraints = new GridBagConstraints();
+    tmpConstraints.gridx = 0;
+    tmpConstraints.insets = new Insets(4, 4, 4, 4);
+    infoPanel.add(info, tmpConstraints);
+    infoPanel.add(openButton, tmpConstraints);
     add(infoPanel, BorderLayout.CENTER);
     setInfo("Starting the browser component...");
   }
@@ -180,8 +187,11 @@ public final class BrowserPanel extends JPanel {
         Thread.currentThread().interrupt();
       } catch (final Exception | LinkageError e) {
         LOG.error("Can't start the browser component.", e);
-        SwingUtilities.invokeLater(() -> setInfo("The browser component is not available (" + e.getMessage()
-            + "). Use 'Open in browser' to see the pages."));
+        SwingUtilities.invokeLater(() -> {
+          setInfo("The browser component is not available (" + e.getMessage()
+              + "). Use the browser of the system to see the pages.");
+          openButton.setVisible(true);
+        });
       }
     }, "wetator-ide browser");
     tmpThread.setDaemon(true);
@@ -328,6 +338,15 @@ public final class BrowserPanel extends JPanel {
     after = anAfter;
     command = aCommand;
     show(beforeButton.isSelected() && before != null ? beforeButton : afterButton);
+  }
+
+  /**
+   * Selects the page visible after the next call of {@link #showPages(PageLocation, PageLocation, String)}.
+   *
+   * @param aBeforeFlag true for the page before the command
+   */
+  public void preferBefore(final boolean aBeforeFlag) {
+    (aBeforeFlag ? beforeButton : afterButton).setSelected(true);
   }
 
   /**

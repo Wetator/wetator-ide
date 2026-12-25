@@ -35,6 +35,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.prefs.Preferences;
@@ -619,6 +620,13 @@ public final class MainFrame extends JFrame {
           resultsPanel.select(tmpEntry);
         }
       });
+      tmpEditor.setPageListener((aLine, aBeforeFlag) -> {
+        final Entry tmpEntry = runModel.getWorstEntry(tmpFile, aLine);
+        if (tmpEntry != null) {
+          browserPanel.preferBefore(aBeforeFlag);
+          resultsPanel.select(tmpEntry);
+        }
+      });
       final ScriptEditor tmpNewEditor = tmpEditor;
       tmpEditor.getTextPane().addPropertyChangeListener(TextEditorPane.DIRTY_PROPERTY,
           anEvent -> {
@@ -628,6 +636,7 @@ public final class MainFrame extends JFrame {
       editorTabs.addTab(tmpFile.getName(), null, tmpEditor, tmpFile.getPath());
       for (final Entry tmpEntry : runModel.getWorstEntries(tmpFile)) {
         showResult(tmpEditor, tmpEntry);
+        showPageIcons(tmpEditor, tmpEntry);
       }
     }
     editorTabs.setSelectedComponent(tmpEditor);
@@ -873,7 +882,10 @@ public final class MainFrame extends JFrame {
       showPage(tmpEntry);
     } else if (tmpEntry != null && !tmpEntry.isGroup() && tmpEntry.getFile() != null && runModel.isWorst(tmpEntry)) {
       final ScriptEditor tmpEditor = findEditor(tmpEntry.getFile());
-      if (tmpEditor != null && tmpType != RunnerMessage.Type.COMMAND_END) {
+      if (tmpEditor != null && tmpType == RunnerMessage.Type.COMMAND_END) {
+        // the pages are complete now
+        showPageIcons(tmpEditor, tmpEntry);
+      } else if (tmpEditor != null) {
         showResult(tmpEditor, tmpEntry);
       }
     }
@@ -906,6 +918,12 @@ public final class MainFrame extends JFrame {
       anEditor.setResult(anEntry.getLine(), tmpIcon,
           anEntry.getMessage().isEmpty() ? anEntry.getStatus().getLabel() : anEntry.getMessage());
     }
+  }
+
+  private static void showPageIcons(final ScriptEditor anEditor, final Entry anEntry) {
+    // a single icon is sufficient if the command has not changed anything (e.g. an assert)
+    final boolean tmpChanged = !Objects.equals(anEntry.getPageBefore(), anEntry.getPage());
+    anEditor.setPages(anEntry.getLine(), tmpChanged && anEntry.getPageBefore() != null, anEntry.getPage() != null);
   }
 
   private void showPage(final Entry anEntry) {

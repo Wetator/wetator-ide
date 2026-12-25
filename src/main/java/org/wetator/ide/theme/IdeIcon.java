@@ -79,7 +79,11 @@ public enum IdeIcon {
   /** Ignored. */
   IGNORED,
   /** The next command. */
-  WAITING;
+  WAITING,
+  /** The page before a command. */
+  PAGE_BEFORE,
+  /** The page after a command. */
+  PAGE_AFTER;
 
   private static final int SMALL_SIZE = 16;
   private static final int LARGE_SIZE = 24;
@@ -222,6 +226,14 @@ public enum IdeIcon {
         break;
       case WAITING:
         aPen.fill(polygon(6, 4, 20, 12, 6, 20), GOLD);
+        break;
+      case PAGE_BEFORE:
+        aPen.paint(new Rectangle2D.Double(2, 4, 20, 16), FILL, OUTLINE);
+        aPen.fill(polygon(16, 7, 16, 17, 7, 12), BLUE);
+        break;
+      case PAGE_AFTER:
+        aPen.paint(new Rectangle2D.Double(2, 4, 20, 16), FILL, OUTLINE);
+        aPen.fill(polygon(8, 7, 17, 12, 8, 17), BLUE);
         break;
       default:
         break;

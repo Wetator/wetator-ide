@@ -72,6 +72,7 @@ public final class ScriptEditor extends JPanel {
 
   private final TextEditorPane textPane;
   private final RTextScrollPane scrollPane;
+  private final PageRuler pageRuler;
   private File file;
   private transient AutoCompletion autoCompletion;
   private transient Object currentCommandHighlight;
@@ -107,6 +108,13 @@ public final class ScriptEditor extends JPanel {
     add(scrollPane, BorderLayout.CENTER);
     EditorTheme.apply(textPane, scrollPane);
 
+    pageRuler = new PageRuler(textPane);
+    pageRuler.setBackground(scrollPane.getGutter().getBackground());
+    final JPanel tmpRuler = new JPanel(new BorderLayout());
+    tmpRuler.add(pageRuler, BorderLayout.LINE_START);
+    tmpRuler.add(scrollPane.getGutter(), BorderLayout.CENTER);
+    scrollPane.setRowHeaderView(tmpRuler);
+
     final ErrorStrip tmpErrorStrip = new ErrorStrip(textPane);
     final Color tmpCaretColor = EditorTheme.getColor("editor.lineNumberForeground");
     if (tmpCaretColor != null) {
@@ -133,6 +141,13 @@ public final class ScriptEditor extends JPanel {
     for (final Component tmpComponent : scrollPane.getGutter().getComponents()) {
       tmpComponent.addMouseListener(tmpMouseListener);
     }
+  }
+
+  /**
+   * @param aListener informed if the user clicks on the icon for one of the pages
+   */
+  public void setPageListener(final IPageListener aListener) {
+    pageRuler.setListener(aListener);
   }
 
   private int getResultLine(final int anY) {
@@ -368,11 +383,25 @@ public final class ScriptEditor extends JPanel {
   }
 
   /**
+   * Shows the icons for the pages of a command.
+   *
+   * @param aLine the line (starting with 1)
+   * @param aBeforeFlag true if there is a page before the command
+   * @param anAfterFlag true if there is a page after the command
+   */
+  public void setPages(final int aLine, final boolean aBeforeFlag, final boolean anAfterFlag) {
+    if (aLine > 0 && aLine <= textPane.getLineCount()) {
+      pageRuler.setPages(aLine, aBeforeFlag, anAfterFlag);
+    }
+  }
+
+  /**
    * Removes all the results of the last run.
    */
   public void clearResults() {
     setCurrentCommand(0);
     scrollPane.getGutter().removeAllTrackingIcons();
     results.clear();
+    pageRuler.clear();
   }
 }
