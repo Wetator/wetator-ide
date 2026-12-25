@@ -76,6 +76,7 @@ public final class BrowserPanel extends JPanel {
   private final JToggleButton reportButton;
   private final String highlightScript;
 
+  private final transient NoFocusHandler focusHandler = new NoFocusHandler();
   private transient CefApp cefApp;
   private transient CefClient client;
   private transient CefBrowser browser;
@@ -112,6 +113,7 @@ public final class BrowserPanel extends JPanel {
     final JPanel tmpHeader = new JPanel(new BorderLayout(8, 4));
     tmpHeader.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
     title.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+    tmpHeader.add(focusHandler.getRelay(), BorderLayout.LINE_START);
     tmpHeader.add(tmpViews, BorderLayout.CENTER);
     tmpHeader.add(title, BorderLayout.PAGE_END);
     tmpHeader.add(openButton, BorderLayout.LINE_END);
@@ -161,7 +163,7 @@ public final class BrowserPanel extends JPanel {
   private void createBrowser(final CefApp aCefApp) {
     cefApp = aCefApp;
     client = aCefApp.createClient();
-    client.addFocusHandler(new NoFocusHandler());
+    client.addFocusHandler(focusHandler);
     client.addLoadHandler(new CefLoadHandlerAdapter() {
       @Override
       public void onLoadEnd(final CefBrowser aBrowser, final CefFrame aFrame, final int aStatusCode) {
@@ -192,7 +194,7 @@ public final class BrowserPanel extends JPanel {
     });
 
     browser = client.createBrowser(location == null ? BLANK : location.toUrl(), false, false);
-    NoFocusHandler.disableFocus(browser.getUIComponent());
+    focusHandler.install(browser.getUIComponent());
     remove(infoPanel);
     add(browser.getUIComponent(), BorderLayout.CENTER);
     revalidate();
@@ -319,6 +321,7 @@ public final class BrowserPanel extends JPanel {
    */
   public void dispose() {
     if (browser != null) {
+      focusHandler.uninstall();
       browser.setCloseAllowed();
       browser.close(true);
       browser = null;
