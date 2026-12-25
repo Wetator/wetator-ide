@@ -38,7 +38,7 @@ public final class WetatorIde {
   /**
    * The start point.
    *
-   * @param anArgsArray the folder to open (optional)
+   * @param anArgsArray the project (directory) to open (optional)
    */
   public static void main(final String[] anArgsArray) {
     final File tmpFolder = anArgsArray.length > 0 ? new File(anArgsArray[0]) : null;

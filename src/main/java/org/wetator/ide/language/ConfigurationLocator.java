@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Locale;
 
@@ -66,6 +67,26 @@ public final class ConfigurationLocator {
   }
 
   /**
+   * @param aDirectory the directory
+   * @return true if the directory contains a configuration
+   */
+  public static boolean isProject(final File aDirectory) {
+    return new File(aDirectory, CONFIG_FILE_NAME).isFile();
+  }
+
+  /**
+   * @param aDirectory the directory
+   * @return the directory itself or the nearest parent with a configuration; null if there is none
+   */
+  public static File findProject(final File aDirectory) {
+    File tmpDirectory = aDirectory.getAbsoluteFile();
+    while (tmpDirectory != null && !isProject(tmpDirectory)) {
+      tmpDirectory = tmpDirectory.getParentFile();
+    }
+    return tmpDirectory;
+  }
+
+  /**
    * @param aFile the file
    * @return true if this is a configuration or a variables file
    */
@@ -86,17 +107,18 @@ public final class ConfigurationLocator {
   /**
    * Creates a minimal configuration file.
    *
-   * @param aDirectory the directory
+   * @param aDirectory the directory; created if missing
    * @param aBaseUrl the base url
    * @return the new file
-   * @throws IOException if the file can't be written
+   * @throws IOException if the file can't be written or exists already
    */
   public static File create(final File aDirectory, final String aBaseUrl) throws IOException {
     final File tmpConfig = new File(aDirectory, CONFIG_FILE_NAME);
+    Files.createDirectories(aDirectory.toPath());
     Files.write(tmpConfig.toPath(),
         List.of("wetator.baseUrl = " + aBaseUrl, "wetator.browser = Firefox_ESR", "wetator.outputDir = ./logs",
             "wetator.commandSets = org.wetator.commandset.IncubatorCommandSet"),
-        StandardCharsets.ISO_8859_1);
+        StandardCharsets.ISO_8859_1, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
     return tmpConfig;
   }
 

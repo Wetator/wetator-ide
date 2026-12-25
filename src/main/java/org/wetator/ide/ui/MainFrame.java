@@ -43,6 +43,7 @@ import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -121,6 +122,11 @@ public final class MainFrame extends JFrame {
   private final JTextArea console = new JTextArea();
   private final JLabel statusLabel = new JLabel(" ");
 
+  private final transient Action newAction;
+  private final transient Action openAction;
+  private final transient Action newProjectAction;
+  private final transient Action openProjectAction;
+  private final transient Action openConfigAction;
   private final transient Action saveAction;
   private final transient Action saveAllAction;
   private final transient Action runAction;
@@ -133,6 +139,11 @@ public final class MainFrame extends JFrame {
   private final transient Action showReportAction;
   private final transient Action openReportAction;
 
+  private final transient ProjectDialogs projectDialogs = new ProjectDialogs(this);
+  private JComponent content;
+  private StartPanel startPanel;
+  private File browserDir;
+  /** The directory of the project; null as long as the start page is visible. */
   private File folder;
   private transient RunnerProcess runner;
   private transient RunModel runModel = new RunModel();
@@ -152,13 +163,15 @@ public final class MainFrame extends JFrame {
     resultsPanel = new ResultsPanel(this::showEntry, this::showReport, this::openReport);
     gitPanel = new GitPanel(this::saveAll, this::filesChanged, this::appendToConsole);
 
-    final Action tmpNewAction = createAction("New test...", null, "Create a new wett file", KeyEvent.VK_N, tmpMenuMask,
+    newAction = createAction("New test...", null, "Create a new wett file", KeyEvent.VK_N, tmpMenuMask,
         this::createFile);
-    final Action tmpOpenAction = createAction("Open file...", null, "Open a file", KeyEvent.VK_O, tmpMenuMask,
+    openAction = createAction("Open file...", null, "Open a file", KeyEvent.VK_O, tmpMenuMask,
         this::chooseFile);
-    final Action tmpOpenFolderAction = createAction("Open folder...", null, "Open a folder with tests", KeyEvent.VK_O,
-        tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::chooseFolder);
-    final Action tmpOpenConfigAction = createAction("Open configuration", null,
+    newProjectAction = createAction("New project...", null, "Create a directory with a configuration", KeyEvent.VK_N,
+        tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, this::createProject);
+    openProjectAction = createAction("Open project...", null, "Open a directory with a configuration", KeyEvent.VK_O,
+        tmpMenuMask | InputEvent.SHIFT_DOWN_MASK, () -> openProject(projectDialogs.open(getProjectParent())));
+    openConfigAction = createAction("Open configuration", null,
         "Open the configuration used for the current file", 0, 0, this::openConfiguration);
     saveAction = createAction("Save", IdeIcon.SAVE, "Save the current file", KeyEvent.VK_S, tmpMenuMask, () -> {
       final ScriptEditor tmpEditor = getCurrentEditor();
@@ -196,10 +209,10 @@ public final class MainFrame extends JFrame {
         "Open the report of the last run with the default browser of the system", 0, 0, this::openReport);
 
     final Action tmpExitAction = createAction("Exit", null, "Close the application", 0, 0, this::exit);
-    final JMenu tmpFileMenu = createMenu("File", tmpNewAction, tmpOpenAction, tmpOpenFolderAction, tmpOpenConfigAction,
-        null, saveAction, saveAllAction, tmpCloseAction, null, tmpExitAction);
+    final JMenu tmpFileMenu = createMenu("File", newProjectAction, openProjectAction, null, newAction, openAction,
+        openConfigAction, null, saveAction, saveAllAction, tmpCloseAction, null, tmpExitAction);
     // below the other open actions
-    tmpFileMenu.insert(createRecentMenu(), 4);
+    tmpFileMenu.insert(createRecentMenu(), 6);
     setJMenuBar(createMenuBar(tmpFileMenu,
         createMenu("Run", runAction, runStepAction, runSuiteAction, null, stepAction, resumeAction, pauseAction,
             stopAction, null, showReportAction, openReportAction),
@@ -225,8 +238,12 @@ public final class MainFrame extends JFrame {
       @Override
       public void menuSelected(final MenuEvent anEvent) {
         tmpMenu.removeAll();
-        addRecent(tmpMenu, recentFiles.getExisting(), MainFrame.this::openByUser);
-        addRecent(tmpMenu, recentFolders.getExisting(), MainFrame.this::openFolder);
+        if (folder != null) {
+          addRecent(tmpMenu, recentFiles.getExisting(), MainFrame.this::openByUser);
+        }
+        if (runner == null) {
+          addRecent(tmpMenu, getRecentProjects(), MainFrame.this::openProject);
+        }
         final JMenuItem tmpClear = new JMenuItem(tmpMenu.getItemCount() == 0 ? "No files" : "Clear list");
         tmpClear.setEnabled(tmpMenu.getItemCount() > 0);
         tmpClear.addActionListener(aClearEvent -> {
@@ -332,7 +349,8 @@ public final class MainFrame extends JFrame {
         stepAction, resumeAction, pauseAction, stopAction);
 
     add(tmpToolBar, BorderLayout.PAGE_START);
-    add(tmpMainSplit, BorderLayout.CENTER);
+    // visible if there is a project
+    content = tmpMainSplit;
     add(statusLabel, BorderLayout.PAGE_END);
   }
 
@@ -418,44 +436,98 @@ public final class MainFrame extends JFrame {
   }
 
   /**
-   * Starts the browser component and opens the last folder.
+   * Opens the last project or shows the start page if there is none.
    *
-   * @param aFolder the folder to open or null to use the last one
+   * @param aFolder the project to open or null to use the last one
    * @param aBrowserDir the directory for the browser binaries
    */
   public void start(final File aFolder, final File aBrowserDir) {
-    browserPanel.start(aBrowserDir);
+    browserDir = aBrowserDir;
 
-    File tmpFolder = aFolder;
-    if (tmpFolder == null) {
-      final String tmpLast = preferences.get(PREFERENCE_FOLDER, "");
-      tmpFolder = tmpLast.isEmpty() ? null : new File(tmpLast);
+    final String tmpLast = preferences.get(PREFERENCE_FOLDER, "");
+    if (aFolder == null && !tmpLast.isEmpty() && ConfigurationLocator.isProject(new File(tmpLast))) {
+      openProject(new File(tmpLast));
+      return;
     }
-    if (tmpFolder != null && tmpFolder.isDirectory()) {
-      openFolder(tmpFolder);
+
+    startPanel = new StartPanel(openProjectAction, newProjectAction, getRecentProjects(), this::openProject);
+    add(startPanel, BorderLayout.CENTER);
+    revalidate();
+    if (aFolder != null) {
+      openProject(projectDialogs.ensureProject(aFolder));
     }
   }
 
-  // ---------------------------------------------------------------- files
+  // ---------------------------------------------------------------- project
 
-  private void openFolder(final File aFolder) {
-    folder = aFolder.getAbsoluteFile();
+  private List<File> getRecentProjects() {
+    final List<File> tmpResult = new ArrayList<>(recentFolders.getExisting());
+    tmpResult.removeIf(aFolder -> !ConfigurationLocator.isProject(aFolder));
+    return tmpResult;
+  }
+
+  private File getProjectParent() {
+    return folder == null ? null : folder.getParentFile();
+  }
+
+  private void createProject() {
+    final File tmpProject = projectDialogs.create(getProjectParent());
+    if (openProject(tmpProject)) {
+      // there are more settings than the base url
+      openByUser(new File(tmpProject, ConfigurationLocator.CONFIG_FILE_NAME));
+    }
+  }
+
+  /**
+   * Opens a project; everything from the current project is closed.
+   *
+   * @param aProject the directory of the project; null if the user has canceled the selection
+   * @return false if canceled
+   */
+  private boolean openProject(final File aProject) {
+    if (aProject == null || runner != null) {
+      return false;
+    }
+    final File tmpProject = aProject.getAbsoluteFile();
+    if (tmpProject.equals(folder)) {
+      filesChanged();
+      return true;
+    }
+    // ask before closing the first one
+    if (!confirmUnsaved() || !suitePanel.confirmUnsaved()) {
+      return false;
+    }
+    editorTabs.removeAll();
+    clearRun();
+    statusLabel.setText(" ");
+
+    if (folder == null) {
+      showContent();
+    }
+    folder = tmpProject;
     preferences.put(PREFERENCE_FOLDER, folder.getPath());
     recentFolders.add(folder);
     setTitle(folder.getName() + " - " + TITLE);
     filesPanel.setFolder(folder);
     suitePanel.setFolder(folder);
     gitPanel.setFolder(folder);
-    updateCatalogs();
+    updateActions();
+    return true;
   }
 
-  private void chooseFolder() {
-    final JFileChooser tmpChooser = new JFileChooser(folder);
-    tmpChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-    if (tmpChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-      openFolder(tmpChooser.getSelectedFile());
+  private void showContent() {
+    if (startPanel != null) {
+      remove(startPanel);
+      startPanel = null;
     }
+    add(content, BorderLayout.CENTER);
+    revalidate();
+    repaint();
+    // needs a visible parent
+    browserPanel.start(browserDir);
   }
+
+  // ---------------------------------------------------------------- files
 
   private void chooseFile() {
     final JFileChooser tmpChooser = createFileChooser();
@@ -468,9 +540,6 @@ public final class MainFrame extends JFrame {
 
   private void openConfiguration() {
     final ScriptEditor tmpEditor = getCurrentEditor();
-    if (tmpEditor == null && folder == null) {
-      return;
-    }
     // only the directory is of interest
     final File tmpStart = tmpEditor == null ? new File(folder, ConfigurationLocator.CONFIG_FILE_NAME)
         : tmpEditor.getFile();
@@ -649,20 +718,33 @@ public final class MainFrame extends JFrame {
     updateCatalogs();
   }
 
-  private boolean closeEditor(final ScriptEditor anEditor) {
-    if (anEditor == null) {
-      return true;
-    }
-    if (anEditor.isDirty()) {
-      final int tmpAnswer = JOptionPane.showConfirmDialog(this, "Save '" + anEditor.getFile().getName() + "'?", TITLE,
-          JOptionPane.YES_NO_CANCEL_OPTION);
-      if (tmpAnswer != JOptionPane.NO_OPTION && (tmpAnswer != JOptionPane.YES_OPTION || !save(anEditor))) {
+  /**
+   * @return false if the user has canceled
+   */
+  private boolean confirmUnsaved() {
+    for (final ScriptEditor tmpEditor : getEditors()) {
+      if (!confirmUnsaved(tmpEditor)) {
         return false;
       }
     }
-    editorTabs.remove(anEditor);
-    updateActions();
     return true;
+  }
+
+  private boolean confirmUnsaved(final ScriptEditor anEditor) {
+    if (!anEditor.isDirty()) {
+      return true;
+    }
+    editorTabs.setSelectedComponent(anEditor);
+    final int tmpAnswer = JOptionPane.showConfirmDialog(this, "Save '" + anEditor.getFile().getName() + "'?", TITLE,
+        JOptionPane.YES_NO_CANCEL_OPTION);
+    return tmpAnswer == JOptionPane.NO_OPTION || tmpAnswer == JOptionPane.YES_OPTION && save(anEditor);
+  }
+
+  private void closeEditor(final ScriptEditor anEditor) {
+    if (anEditor != null && confirmUnsaved(anEditor)) {
+      editorTabs.remove(anEditor);
+      updateActions();
+    }
   }
 
   private void addToSuite(final List<File> aFiles) {
@@ -712,11 +794,8 @@ public final class MainFrame extends JFrame {
     for (final ScriptEditor tmpEditor : getEditors()) {
       tmpEditor.clearResults();
     }
-    console.setText("");
-    runModel = new RunModel();
-    waiting = false;
-    resultsPanel.setModel(runModel);
-    browserPanel.clear();
+    clearRun();
+    resultsPanel.started();
     bottomTabs.setSelectedComponent(resultsPanel);
     statusLabel.setText(" Running with " + tmpConfig);
 
@@ -728,30 +807,39 @@ public final class MainFrame extends JFrame {
     updateActions();
   }
 
+  private void clearRun() {
+    console.setText("");
+    runModel = new RunModel();
+    waiting = false;
+    resultsPanel.setModel(runModel);
+    browserPanel.clear();
+  }
+
   private File getConfiguration(final File aStart) {
     final File tmpConfig = ConfigurationLocator.find(aStart, folder);
     if (tmpConfig != null) {
       return tmpConfig;
     }
 
-    final File tmpDirectory = folder == null ? aStart.getAbsoluteFile().getParentFile() : folder;
-    final String tmpUrl = JOptionPane.showInputDialog(this,
-        "There is no " + ConfigurationLocator.CONFIG_FILE_NAME + " for this test.\nEnter the base url to create one in\n"
-            + tmpDirectory,
-        "http://localhost:8080");
-    if (tmpUrl == null || tmpUrl.isBlank()) {
+    if (!aStart.getAbsoluteFile().toPath().startsWith(folder.toPath())) {
+      // the configuration of this project might point to a different server
+      JOptionPane.showMessageDialog(this,
+          "'" + aStart.getName() + "' is not part of the current project and there is no "
+              + ConfigurationLocator.CONFIG_FILE_NAME + " in\n" + aStart.getAbsoluteFile().getParent()
+              + "\n\nPlease open the project of this file.",
+          TITLE, JOptionPane.WARNING_MESSAGE);
       return null;
     }
-    try {
-      final File tmpNewConfig = ConfigurationLocator.create(tmpDirectory, tmpUrl.trim());
-      filesPanel.refresh();
-      updateCatalogs();
-      // the new one has to be found the next time also
-      return ConfigurationLocator.find(aStart, folder) == null ? null : tmpNewConfig;
-    } catch (final IOException e) {
-      showError("Can't create the configuration.", e);
+
+    // deleted in the meantime
+    final File tmpProject = projectDialogs.ensureProject(folder);
+    if (!folder.equals(tmpProject)) {
+      openProject(tmpProject);
       return null;
     }
+    filesPanel.refresh();
+    updateCatalogs();
+    return ConfigurationLocator.find(aStart, folder);
   }
 
   private void sendCommand(final RunnerCommand aCommand) {
@@ -852,12 +940,18 @@ public final class MainFrame extends JFrame {
   private void updateActions() {
     final ScriptEditor tmpEditor = getCurrentEditor();
     final boolean tmpRunning = runner != null;
+    final boolean tmpProject = folder != null;
+    newProjectAction.setEnabled(!tmpRunning);
+    openProjectAction.setEnabled(!tmpRunning);
+    newAction.setEnabled(tmpProject);
+    openAction.setEnabled(tmpProject);
+    openConfigAction.setEnabled(tmpProject);
     final boolean tmpScript = tmpEditor != null && tmpEditor.isScript();
     saveAction.setEnabled(tmpEditor != null && tmpEditor.isDirty());
     saveAllAction.setEnabled(getEditors().stream().anyMatch(ScriptEditor::isDirty));
     runAction.setEnabled(!tmpRunning && tmpScript);
     runStepAction.setEnabled(!tmpRunning && tmpScript);
-    runSuiteAction.setEnabled(!tmpRunning);
+    runSuiteAction.setEnabled(!tmpRunning && tmpProject);
     suitePanel.setRunnable(!tmpRunning);
     stepAction.setEnabled(tmpRunning && waiting);
     resumeAction.setEnabled(tmpRunning && waiting);
@@ -910,12 +1004,7 @@ public final class MainFrame extends JFrame {
         runner.kill();
       }
     }
-    for (final ScriptEditor tmpEditor : getEditors()) {
-      if (!closeEditor(tmpEditor)) {
-        return;
-      }
-    }
-    if (!suitePanel.confirmUnsaved()) {
+    if (!confirmUnsaved() || !suitePanel.confirmUnsaved()) {
       return;
     }
     if (getExtendedState() == NORMAL) {

@@ -48,6 +48,7 @@ import org.wetator.ide.theme.IdeIcon;
 public final class ResultsPanel extends JPanel {
 
   private static final long serialVersionUID = 1L;
+  private static final String NOTHING_EXECUTED = "Nothing executed so far.";
   private static final String[] COLUMNS = { "Status", "Line", "Command", "Message" };
   private static final int[] COLUMN_WIDTHS = { 90, 50, 420, 460 };
   private static final int INDENTATION = 16;
@@ -98,7 +99,7 @@ public final class ResultsPanel extends JPanel {
       }
     });
 
-    summary = new JLabel("Nothing executed so far.");
+    summary = new JLabel(NOTHING_EXECUTED);
     showReportButton = new JButton("Show report");
     showReportButton.setToolTipText("Show the report of the last run in the preview");
     showReportButton.addActionListener(anEvent -> aShowReportAction.run());
@@ -130,7 +131,7 @@ public final class ResultsPanel extends JPanel {
     model = aModel;
     tableModel.fireTableDataChanged();
     setReportEnabled(false);
-    summary.setText("Running...");
+    summary.setText(NOTHING_EXECUTED);
   }
 
   /**
@@ -151,6 +152,13 @@ public final class ResultsPanel extends JPanel {
       tableModel.fireTableRowsUpdated(tmpRow, tmpRow);
     }
     summary.setText(model.getSummary());
+  }
+
+  /**
+   * Informs about the start of a run.
+   */
+  public void started() {
+    summary.setText("Running...");
   }
 
   /**

@@ -124,10 +124,13 @@ public final class SuitePanel extends JPanel {
   }
 
   /**
+   * Starts with an empty suite; use {@link #confirmUnsaved()} before.
+   *
    * @param aFolder the folder used as start for the file dialogs
    */
   public void setFolder(final File aFolder) {
     folder = aFolder;
+    setSuite(new TestSuite(), null);
   }
 
   /**

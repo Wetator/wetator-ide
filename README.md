@@ -31,7 +31,9 @@ is not possible everything else is still working and the pages can be opened wit
 
 ## Usage
 
-Open a folder with your tests (*File > Open folder...*); try `samples/wetator_testform`.
+The ide works with projects. A project is a directory with a `wetator.config`; all the tests are in this directory or
+below. The first start shows a page to open or create a project (try `samples/wetator_testform`), later on the ide
+starts with the last one. To switch use *File > Open project...*; all files of the current project are closed.
 
 | Key                 | Action                                        |
 |---------------------|-----------------------------------------------|
@@ -45,7 +47,8 @@ Open a folder with your tests (*File > Open folder...*); try `samples/wetator_te
 
 * All files are saved before a run and before commit or pull.
 * The `wetator.config` is searched in the directory of the test (or suite) and then in the parent directories up to the
-  open folder. If there is none, the ide offers to create one.
+  project; therefore a sub directory might have its own one. Files from outside can be edited, but to run them there has
+  to be a `wetator.config` in the same directory.
 * *File > Open configuration* opens the configuration used for the current file.
 * Configuration files are read and written with the encoding the engine uses (ISO-8859-1). All other chars are replaced
   by an unicode escape during save.
